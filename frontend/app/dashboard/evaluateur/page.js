@@ -3,23 +3,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LayoutDashboard, FolderOpen, Trophy, Search, RefreshCw, LogOut, Menu, X,
+  LayoutDashboard, FolderOpen, Trophy, History, Search, RefreshCw, LogOut, Menu, X,
   Download, Save, CheckCircle2, AlertCircle, Building2, UserRound, CalendarDays,
   MapPin, Mail, Phone, Hash, Eye, Trash2, FileText, FileImage, IdCard, Banknote,
-  Wrench, ChevronRight, ChevronLeft, Medal, ImageOff, Users, Clock3,
-  ClipboardCheck, Gauge, Send, Lock, Check,
+  Wrench, ChevronRight, ChevronLeft, Medal, ImageOff, Users, Clock3, ClipboardCheck,
+  Gauge, Send, Lock, Check, ShieldCheck, Settings, Sun, Moon, Clock,
 } from "lucide-react";
 
+import "../../css/admin.css";
 import "../../css/evaluateur.css";
 
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
 ).replace(/\/$/, "");
 
-/* Endpoints (ClassementController, côté backend) : transmission de la sélection d'UN appel
-   d'offres au Responsable des marchés, et liste des appels déjà transmis. */
 const TRANSMETTRE_URL = "/api/classements/transmettre";
 const TRANSMIS_URL = "/api/classements/transmis";
+
+const MENUS = [
+  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard,
+    description: "Vue d'ensemble de vos évaluations." },
+  { id: "appels", label: "Offres", icon: FolderOpen,
+    description: "Choisissez une offre à évaluer et notez les soumissionnaires." },
+  { id: "classement", label: "Classement", icon: Trophy,
+    description: "Classement par appel d'offres et transmission au Responsable des marchés." },
+  { id: "historique", label: "Historique", icon: History,
+    description: "Toutes vos évaluations, de la plus récente à la plus ancienne." },
+];
+
+const FILTRES_HISTORIQUE = [
+  { id: "TOUS", label: "Toutes" },
+  { id: "EN_COURS", label: "En cours" },
+  { id: "COMPLETE", label: "Complètes" },
+  { id: "TRANSMISE", label: "Transmises" },
+];
 
 /* =====================================================
    API
@@ -97,23 +114,25 @@ function formatDate(value, withTime = true) {
 const formatScore = (n) =>
   Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const COLORS = { pending: "#e8a33d", progress: "#1d5fa8", done: "#17803d" };
+const initiale = (nom) => String(nom || "?").trim().charAt(0).toUpperCase() || "?";
+
+const COLORS = { pending: "#d97706", progress: "#0284c7", done: "#16a34a" };
 
 const STATUTS = {
-  DEPOSEE: { label: "À évaluer", tone: "pending" },
-  EN_EVALUATION: { label: "En cours", tone: "progress" },
-  EVALUEE: { label: "Évaluée", tone: "done" },
+  DEPOSEE: { label: "À évaluer", tone: "warning" },
+  EN_EVALUATION: { label: "En cours", tone: "info" },
+  EVALUEE: { label: "Évaluée", tone: "success" },
 };
 
 const statutOf = (o) => String(o?.statut || "").toUpperCase();
 const statutInfo = (o) =>
-  STATUTS[statutOf(o)] || { label: o?.statut || "—", tone: "pending" };
+  STATUTS[statutOf(o)] || { label: o?.statut || "—", tone: "warning" };
 
 function appelStatutInfo(appel) {
   const s = String(appel?.statut || "").toUpperCase();
-  if (s === "PUBLIE") return { label: "Publié", tone: "done" };
-  if (s === "CLOTURE" || s === "CLOTUREE") return { label: "Clôturé", tone: "pending" };
-  return { label: appel?.statut || "—", tone: "progress" };
+  if (s === "PUBLIE") return { label: "Publié", tone: "success" };
+  if (s === "CLOTURE" || s === "CLOTUREE") return { label: "Clôturé", tone: "warning" };
+  return { label: appel?.statut || "—", tone: "info" };
 }
 
 const nomSoumissionnaire = (o) =>
@@ -136,10 +155,7 @@ const critPonderation = (row) => {
 function criteresPourAppel(criteres, appelId) {
   if (!appelId) return [];
   return criteres
-    .filter(
-      (row) =>
-        Number(row?.idAppelOffre ?? row?.appelOffre?.idAppelOffre) === Number(appelId)
-    )
+    .filter((row) => Number(row?.idAppelOffre ?? row?.appelOffre?.idAppelOffre) === Number(appelId))
     .sort((a, b) => critNom(a).localeCompare(critNom(b), "fr"));
 }
 
@@ -162,8 +178,7 @@ function calculerScore(notesParCritere, criteres) {
   let nb = 0;
 
   criteres.forEach((row) => {
-    const id = critId(row);
-    const raw = notesParCritere[id];
+    const raw = notesParCritere[critId(row)];
     if (raw === undefined || raw === "" || raw === null) return;
 
     const note = Number(raw);
@@ -193,10 +208,17 @@ function notesVersMap(notes) {
   return map;
 }
 
-/* Classement d'UN SEUL appel d'offres.
-   - Seules les évaluations complètes sont classées (rang 1, 2, 3…, ex æquo gérés).
-   - Les évaluations partielles sont listées à part, sans rang.
-   - Le classement est « prêt » quand TOUTES les offres de l'appel sont complètement notées. */
+/* Date de la dernière note enregistrée (si le backend la fournit) */
+function derniereDateNotes(notes) {
+  let best = null;
+  notes.forEach((n) => {
+    const d = toDate(n?.dateNote ?? n?.dateEvaluation ?? n?.dateModification ?? n?.dateCreation);
+    if (d && (!best || d > best)) best = d;
+  });
+  return best;
+}
+
+/* Classement d'UN SEUL appel d'offres */
 function construireClassement(offresAppel, scores) {
   const notees = offresAppel
     .map((o) => ({ offre: o, res: scores[getIdOffre(o)] }))
@@ -245,26 +267,29 @@ export default function EvaluateurPage() {
   const [scores, setScores] = useState({});
 
   const [loading, setLoading] = useState(true);
-  // Date courante : lue côté client après le montage (évite `new Date()` pendant le prérendu)
   const [maintenant, setMaintenant] = useState(null);
-  const [mobileMenu, setMobileMenu] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [notice, setNotice] = useState({ type: "", message: "" });
+
+  const [darkMode, setDarkMode] = useState(false);
+  const [themeReady, setThemeReady] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [deconnexion, setDeconnexion] = useState(false);
 
   const [search, setSearch] = useState("");
   const [statutFilter, setStatutFilter] = useState("TOUS");
   const [zoom, setZoom] = useState(null);
 
-  // Appel d'offres sélectionné (vue détaillée) + onglet interne
+  const [searchHistorique, setSearchHistorique] = useState("");
+  const [filtreHistorique, setFiltreHistorique] = useState("TOUS");
+
   const [selectedAppelId, setSelectedAppelId] = useState(null);
   const [appelTab, setAppelTab] = useState("soumissionnaires");
-  // Appel choisi dans l'onglet « Classement »
   const [classementAppelId, setClassementAppelId] = useState("");
-  // Transmissions au Responsable des marchés
   const [transmis, setTransmis] = useState({});
   const [transmitting, setTransmitting] = useState(null);
   const [appelsTransmis, setAppelsTransmis] = useState([]);
-  // Offres cochées pour la transmission : { [idAppelOffre]: [idOffre, ...] }
   const [selection, setSelection] = useState({});
 
   // Fenêtre d'évaluation
@@ -282,6 +307,28 @@ export default function EvaluateurPage() {
   const previewUrlRef = useRef(null);
 
   const showNotice = (type, message) => setNotice({ type, message });
+  const clearNotice = () => setNotice({ type: "", message: "" });
+  const currentMenu = MENUS.find((m) => m.id === activeTab);
+
+  /* ---------- Thème ---------- */
+
+  useEffect(() => {
+    try {
+      setDarkMode(localStorage.getItem("spat-eval-theme") === "dark");
+    } catch {
+      setDarkMode(false);
+    }
+    setThemeReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!themeReady) return;
+    try {
+      localStorage.setItem("spat-eval-theme", darkMode ? "dark" : "light");
+    } catch {
+      /* le thème fonctionne aussi sans stockage local */
+    }
+  }, [darkMode, themeReady]);
 
   /* ---------- Chargement ---------- */
 
@@ -293,7 +340,8 @@ export default function EvaluateurPage() {
           const notes = normalizeList(await apiRequest(`/api/notes/offre/${id}`));
           if (notes.length === 0) return [id, null];
           const crit = criteresPourAppel(criteres, getIdAppel(o));
-          return [id, calculerScore(notesVersMap(notes), crit)];
+          const res = calculerScore(notesVersMap(notes), crit);
+          return [id, res ? { ...res, derniereDate: derniereDateNotes(notes) } : null];
         } catch {
           return [id, null];
         }
@@ -395,6 +443,11 @@ export default function EvaluateurPage() {
 
   /* ---------- Données dérivées ---------- */
 
+  const estTransmis = useCallback(
+    (g) => !!(transmis[g.id] || appelsTransmis.includes(Number(g.id))),
+    [transmis, appelsTransmis]
+  );
+
   const stats = useMemo(() => {
     const count = (s) => offres.filter((o) => statutOf(o) === s).length;
     return {
@@ -405,7 +458,6 @@ export default function EvaluateurPage() {
     };
   }, [offres]);
 
-  // Offres regroupées par appel d'offres
   const groupes = useMemo(() => {
     const map = new Map();
 
@@ -429,13 +481,8 @@ export default function EvaluateurPage() {
     });
   }, [offres, publications]);
 
-  // Seuls les appels ayant reçu des dépôts sont classables
-  const groupesAvecDepots = useMemo(
-    () => groupes.filter((g) => g.offres.length > 0),
-    [groupes]
-  );
+  const groupesAvecDepots = useMemo(() => groupes.filter((g) => g.offres.length > 0), [groupes]);
 
-  // Un classement INDÉPENDANT par appel d'offres
   const classements = useMemo(() => {
     const out = {};
     groupes.forEach((g) => {
@@ -449,7 +496,6 @@ export default function EvaluateurPage() {
     [groupes, selectedAppelId]
   );
 
-  // Soumissionnaires de l'appel sélectionné UNIQUEMENT (+ filtres)
   const offresFiltrees = useMemo(() => {
     if (!appelSelectionne) return [];
     const term = search.trim().toLowerCase();
@@ -458,13 +504,11 @@ export default function EvaluateurPage() {
       const texte = [nomSoumissionnaire(o), o.email, o.nif, o.accuseDeReception]
         .map((v) => String(v || "").toLowerCase())
         .join(" ");
-      const okTexte = !term || texte.includes(term);
-      const okStatut = statutFilter === "TOUS" || statutOf(o) === statutFilter;
-      return okTexte && okStatut;
+      return (!term || texte.includes(term)) &&
+        (statutFilter === "TOUS" || statutOf(o) === statutFilter);
     });
   }, [appelSelectionne, search, statutFilter]);
 
-  // Appel affiché dans l'onglet « Classement »
   const classementGroupe = useMemo(() => {
     if (groupesAvecDepots.length === 0) return null;
     return (
@@ -473,7 +517,60 @@ export default function EvaluateurPage() {
     );
   }, [groupesAvecDepots, classementAppelId]);
 
-  // Données du tableau de bord
+  const aTransmettre = useMemo(
+    () =>
+      groupesAvecDepots.filter(
+        (g) => (classements[g.id]?.classes.length || 0) > 0 && !estTransmis(g)
+      ).length,
+    [groupesAvecDepots, classements, estTransmis]
+  );
+
+  /* Historique : toutes les offres déjà notées (même partiellement) */
+  const historique = useMemo(() => {
+    const lignes = [];
+    groupes.forEach((g) => {
+      g.offres.forEach((o) => {
+        const res = scores[getIdOffre(o)];
+        if (!res) return;
+        const quand = res.derniereDate || toDate(o.dateDepot);
+        lignes.push({
+          offre: o,
+          g,
+          res,
+          quand,
+          datePrecise: !!res.derniereDate,
+          transmise: res.complet && estTransmis(g),
+        });
+      });
+    });
+    return lignes.sort((a, b) => (b.quand?.getTime() || 0) - (a.quand?.getTime() || 0));
+  }, [groupes, scores, estTransmis]);
+
+  const historiqueFiltre = useMemo(() => {
+    const q = searchHistorique.trim().toLowerCase();
+    return historique
+      .filter((h) => {
+        if (filtreHistorique === "EN_COURS") return !h.res.complet;
+        if (filtreHistorique === "COMPLETE") return h.res.complet;
+        if (filtreHistorique === "TRANSMISE") return h.transmise;
+        return true;
+      })
+      .filter((h) => {
+        if (!q) return true;
+        return [nomSoumissionnaire(h.offre), h.g.appel?.reference, h.g.appel?.objet, h.offre.email]
+          .map((v) => String(v || "").toLowerCase())
+          .join(" ")
+          .includes(q);
+      });
+  }, [historique, filtreHistorique, searchHistorique]);
+
+  const compterHistorique = (id) => {
+    if (id === "EN_COURS") return historique.filter((h) => !h.res.complet).length;
+    if (id === "COMPLETE") return historique.filter((h) => h.res.complet).length;
+    if (id === "TRANSMISE") return historique.filter((h) => h.transmise).length;
+    return historique.length;
+  };
+
   const dash = useMemo(() => {
     const statuts = [
       { label: "À évaluer", value: stats.aEvaluer, color: COLORS.pending },
@@ -514,17 +611,12 @@ export default function EvaluateurPage() {
       ? completes.reduce((s, r) => s + r.score, 0) / completes.length
       : null;
 
-    // Meilleure offre de CHAQUE appel d'offres
     const leaders = groupesAvecDepots
       .map((g) => ({ g, premier: classements[g.id]?.classes[0] }))
       .filter((x) => x.premier);
 
     return {
-      statuts,
-      parAppel,
-      jours,
-      moyenne,
-      leaders,
+      statuts, parAppel, jours, moyenne, leaders,
       progression: stats.total ? Math.round((stats.evaluees / stats.total) * 100) : 0,
     };
   }, [stats, groupesAvecDepots, offres, scores, classements, maintenant]);
@@ -544,20 +636,7 @@ export default function EvaluateurPage() {
     [notesSaisie, criteresOffre]
   );
 
-  const aTransmettre = useMemo(
-    () =>
-      groupesAvecDepots.filter(
-        (g) => (classements[g.id]?.classes.length || 0) > 0 && !estTransmis(g)
-      ).length,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [groupesAvecDepots, classements, transmis]
-  );
-
-  function estTransmis(g) {
-    return !!(transmis[g.id] || appelsTransmis.includes(Number(g.id)));
-  }
-
-  /* ---------- Ouvrir / fermer la fenêtre d'évaluation ---------- */
+  /* ---------- Fenêtre d'évaluation ---------- */
 
   function resetPreview() {
     if (previewUrlRef.current) {
@@ -588,7 +667,7 @@ export default function EvaluateurPage() {
     if (!id) return;
 
     setDetailLoading(true);
-    setNotice({ type: "", message: "" });
+    clearNotice();
 
     try {
       const docs = normalizeList(await apiRequest(`/api/offres/${id}/documents`));
@@ -598,7 +677,7 @@ export default function EvaluateurPage() {
       setDocuments(docs);
       setOffre(o);
       setDetailTab("dossier");
-      setMobileMenu(false);
+      setSidebarOpen(false);
     } catch (error) {
       showNotice("error", error.message || "Impossible d'ouvrir le dossier.");
     } finally {
@@ -619,8 +698,9 @@ export default function EvaluateurPage() {
     closeOffre();
     setActiveTab(tab);
     setSelectedAppelId(null);
-    setMobileMenu(false);
-    setNotice({ type: "", message: "" });
+    setSidebarOpen(false);
+    setSettingsOpen(false);
+    clearNotice();
   }
 
   function selectAppel(id, tab = "soumissionnaires") {
@@ -628,7 +708,7 @@ export default function EvaluateurPage() {
     setAppelTab(tab);
     setSearch("");
     setStatutFilter("TOUS");
-    setNotice({ type: "", message: "" });
+    clearNotice();
   }
 
   /* ---------- Documents ---------- */
@@ -715,7 +795,7 @@ export default function EvaluateurPage() {
     }
 
     setSaving(true);
-    setNotice({ type: "", message: "" });
+    clearNotice();
 
     try {
       await apiRequest("/api/notes/evaluer", {
@@ -757,7 +837,7 @@ export default function EvaluateurPage() {
     }
   }
 
-  /* ---------- Sélection des offres à transmettre ---------- */
+  /* ---------- Sélection et transmission ---------- */
 
   function toggleSelection(idAppel, idOffre) {
     setSelection((p) => {
@@ -769,21 +849,13 @@ export default function EvaluateurPage() {
     });
   }
 
-  function selectionnerTout(idAppel, ids) {
-    setSelection((p) => ({ ...p, [idAppel]: ids }));
-  }
-
-  function viderSelection(idAppel) {
-    setSelection((p) => ({ ...p, [idAppel]: [] }));
-  }
-
-  /* ---------- Transmission au Responsable des marchés (par appel d'offres) ---------- */
+  const selectionnerTout = (idAppel, ids) => setSelection((p) => ({ ...p, [idAppel]: ids }));
+  const viderSelection = (idAppel) => setSelection((p) => ({ ...p, [idAppel]: [] }));
 
   async function transmettreClassement(g) {
     const c = classements[g.id];
     if (!c || estTransmis(g) || transmitting) return;
 
-    // Seules les offres classées ET cochées sont transmises (ordre du classement)
     const cochees = selection[g.id] || [];
     const retenues = c.classes.filter((x) => cochees.includes(getIdOffre(x.offre)));
 
@@ -806,7 +878,7 @@ export default function EvaluateurPage() {
     }
 
     setTransmitting(g.id);
-    setNotice({ type: "", message: "" });
+    clearNotice();
 
     try {
       await apiRequest(TRANSMETTRE_URL, {
@@ -821,10 +893,7 @@ export default function EvaluateurPage() {
         }),
       });
       setTransmis((p) => ({ ...p, [g.id]: new Date().toISOString() }));
-      showNotice(
-        "success",
-        `${retenues.length} offre(s) de ${ref} transmise(s) au Responsable des marchés.`
-      );
+      showNotice("success", `${retenues.length} offre(s) de ${ref} transmise(s) au Responsable des marchés.`);
     } catch (error) {
       showNotice("error", error.message || "Transmission impossible.");
     } finally {
@@ -833,12 +902,16 @@ export default function EvaluateurPage() {
   }
 
   async function logout() {
+    if (deconnexion) return;
+    setDeconnexion(true);
     try {
       await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
     } catch {
       /* ignoré */
     } finally {
-      router.push("/");
+      router.replace("/");
+      router.refresh();
+      setDeconnexion(false);
     }
   }
 
@@ -846,18 +919,14 @@ export default function EvaluateurPage() {
      RENDU
   ===================================================== */
 
-  const NAV = [
-    { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-    { id: "appels", label: "Appels d'offres", icon: FolderOpen },
-    { id: "classement", label: "Classement", icon: Trophy },
-  ];
+  const nomUtilisateur = session?.nomComplet || "Évaluateur";
 
   const noticeBox = notice.message ? (
-    <div className={`ev-notice ${notice.type}`} role="alert">
-      {notice.type === "success" ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-      <p>{notice.message}</p>
-      <button type="button" onClick={() => setNotice({ type: "", message: "" })} aria-label="Fermer">
-        <X size={15} />
+    <div className={`spat-alert ${notice.type === "success" ? "spat-alert-success" : "spat-alert-error"}`} role="alert">
+      {notice.type === "success" ? <CheckCircle2 size={19} /> : <AlertCircle size={19} />}
+      <span>{notice.message}</span>
+      <button type="button" onClick={clearNotice} aria-label="Fermer">
+        <X size={17} />
       </button>
     </div>
   ) : null;
@@ -876,217 +945,313 @@ export default function EvaluateurPage() {
   };
 
   return (
-    <main className="ev-app">
-      {/* ===== Barre latérale ===== */}
-      <aside className={`ev-side ${mobileMenu ? "is-open" : ""}`}>
-        <div className="ev-brand">
-          <img src="/spat.png" alt="Logo SPAT" />
-          <div>
+    <div
+      className={`spat-admin ev-root ${darkMode ? "spat-dark-mode" : ""}`}
+      onClick={(event) => {
+        if (!event.target.closest(".spat-settings-wrapper")) setSettingsOpen(false);
+      }}
+    >
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="spat-sidebar-overlay"
+          aria-label="Fermer le menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* ===================== SIDEBAR ===================== */}
+      <aside className={`spat-sidebar ${sidebarOpen ? "spat-sidebar-open" : ""}`}>
+        <div className="spat-brand">
+          <div className="spat-brand-logo">
+            <img src="/spat.png" alt="Logo SPAT" />
+          </div>
+          <div className="spat-brand-text">
             <strong>SPAT</strong>
             <span>Espace évaluateur</span>
           </div>
-          <button
-            type="button"
-            className="ev-icon-btn ev-only-mobile"
-            onClick={() => setMobileMenu(false)}
-            aria-label="Fermer le menu"
-          >
-            <X size={18} />
+          <button type="button" className="spat-mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Fermer">
+            <X size={21} />
           </button>
         </div>
 
-        <nav className="ev-nav">
-          {NAV.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              className={activeTab === id ? "active" : ""}
-              onClick={() => navigateTo(id)}
-            >
-              <Icon size={18} />
-              {label}
-              {id === "appels" && stats.aEvaluer > 0 && (
-                <span className="ev-nav-badge">{stats.aEvaluer}</span>
-              )}
-              {id === "classement" && aTransmettre > 0 && (
-                <span className="ev-nav-badge">{aTransmettre}</span>
-              )}
-            </button>
-          ))}
+        <div className="spat-sidebar-caption">MENU PRINCIPAL</div>
+
+        <nav className="spat-nav">
+          {MENUS.map((menu) => {
+            const Icon = menu.icon;
+            return (
+              <button
+                type="button"
+                key={menu.id}
+                className={`spat-nav-item ${activeTab === menu.id ? "spat-nav-active" : ""}`}
+                onClick={() => navigateTo(menu.id)}
+              >
+                <Icon size={19} />
+                <span>{menu.label}</span>
+                {menu.id === "appels" && stats.aEvaluer > 0 && (
+                  <span className="spat-nav-badge">{stats.aEvaluer}</span>
+                )}
+                {menu.id === "classement" && aTransmettre > 0 && (
+                  <span className="spat-nav-badge">{aTransmettre}</span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
-        <div className="ev-side-bottom">
-          <div className="ev-profile">
-            <div className="ev-avatar">
-              {(session?.nomComplet || "E").charAt(0).toUpperCase()}
-            </div>
+        <div className="spat-sidebar-bottom">
+          <div className="spat-sidebar-help">
+            <ShieldCheck size={22} />
             <div>
-              <strong>{session?.nomComplet || "Évaluateur"}</strong>
-              <span>{session?.matricule || "Compte connecté"}</span>
+              <strong>Espace sécurisé</strong>
+              <span>Port de Toamasina</span>
             </div>
           </div>
-          <button type="button" className="ev-logout" onClick={logout}>
-            <LogOut size={17} />
-            Déconnexion
-          </button>
         </div>
       </aside>
 
-      {mobileMenu && <div className="ev-backdrop" onClick={() => setMobileMenu(false)} />}
-
-      {/* ===== Contenu ===== */}
-      <section className="ev-main">
-        <header className="ev-topbar">
-          <button
-            type="button"
-            className="ev-icon-btn ev-only-mobile"
-            onClick={() => setMobileMenu(true)}
-            aria-label="Ouvrir le menu"
-          >
-            <Menu size={20} />
-          </button>
-
-          <div className="ev-topbar-title">
-            <span>Port de Toamasina</span>
-            <h1>{NAV.find((n) => n.id === activeTab)?.label}</h1>
+      {/* ===================== PRINCIPAL ===================== */}
+      <main className="spat-main">
+        <header className="spat-navbar">
+          <div className="spat-navbar-left">
+            <button type="button" className="spat-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Ouvrir le menu">
+              <Menu size={22} />
+            </button>
+            <div>
+              <div className="spat-breadcrumb">SPAT / Évaluation</div>
+              <h1>{currentMenu?.label}</h1>
+            </div>
           </div>
 
-          <button type="button" className="ev-btn ev-btn-ghost" onClick={loadDashboard} disabled={loading}>
-            <RefreshCw size={16} className={loading ? "ev-spin" : ""} />
-            Actualiser
-          </button>
+          <div className="spat-navbar-right">
+            <div className="spat-settings-wrapper">
+              <button
+                type="button"
+                className="spat-settings-button"
+                aria-label="Paramètres"
+                onClick={() => setSettingsOpen((v) => !v)}
+              >
+                <Settings size={20} />
+              </button>
+
+              {settingsOpen && (
+                <div className="spat-settings-menu">
+                  <div className="spat-settings-title">
+                    <div className="spat-avatar">{initiale(nomUtilisateur)}</div>
+                    <div>
+                      <strong>{nomUtilisateur}</strong>
+                      <span>Évaluateur</span>
+                    </div>
+                  </div>
+
+                  <div className="spat-settings-divider" />
+
+                  <button
+                    type="button"
+                    className="spat-settings-item spat-theme-toggle"
+                    role="switch"
+                    aria-checked={darkMode}
+                    aria-label="Activer ou désactiver le mode sombre"
+                    onClick={() => setDarkMode((v) => !v)}
+                  >
+                    {darkMode ? <Moon size={18} /> : <Sun size={18} />}
+                    <span>Mode sombre</span>
+                    <span className={`spat-switch ${darkMode ? "spat-switch-on" : ""}`}>
+                      <span className="spat-switch-thumb" />
+                    </span>
+                  </button>
+
+                  <div className="spat-settings-divider" />
+
+                  <button
+                    type="button"
+                    className="spat-settings-item spat-settings-logout"
+                    onClick={logout}
+                    disabled={deconnexion}
+                  >
+                    {deconnexion ? <RefreshCw size={18} className="spat-spin" /> : <LogOut size={18} />}
+                    <span>Déconnexion</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="spat-profile">
+              <div className="spat-avatar">{initiale(nomUtilisateur)}</div>
+              <div className="spat-profile-info">
+                <strong>{nomUtilisateur}</strong>
+                <span>{session?.matricule || "Évaluateur"}</span>
+              </div>
+            </div>
+          </div>
         </header>
 
-        {!offre && noticeBox}
+        <section className="spat-content">
+          {!offre && noticeBox}
 
-        {/* ================= TABLEAU DE BORD ================= */}
-        {activeTab === "dashboard" && (
-          <>
-            <section className="ev-stats ev-stats-5">
-              <Stat icon={FolderOpen} label="Appels d'offres" value={dash.parAppel.length} />
-              <Stat icon={Users} label="Offres reçues" value={stats.total} />
-              <Stat icon={Clock3} label="À évaluer" value={stats.aEvaluer} tone="pending" />
-              <Stat icon={ClipboardCheck} label="Évaluées" value={stats.evaluees} tone="done" />
-              <Stat
-                icon={Gauge}
-                label="Note moyenne"
-                value={dash.moyenne != null ? formatScore(dash.moyenne) : "—"}
-                suffix={dash.moyenne != null ? "/ 20" : ""}
-              />
-            </section>
-
-            <div className="ev-dash-grid">
-              <section className="ev-card ev-chart-card">
-                <div className="ev-card-head">
-                  <div>
-                    <h3>Répartition des offres</h3>
-                    <p>Par statut d'évaluation</p>
-                  </div>
-                </div>
-                <div className="ev-donut-wrap">
-                  <Donut
-                    data={dash.statuts}
-                    total={stats.total}
-                    center={`${dash.progression}%`}
-                    caption="évaluées"
-                  />
-                  <ul className="ev-legend">
-                    {dash.statuts.map((s) => (
-                      <li key={s.label}>
-                        <i style={{ background: s.color }} />
-                        <span>{s.label}</span>
-                        <strong>{s.value}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </section>
-
-              <section className="ev-card ev-chart-card">
-                <div className="ev-card-head">
-                  <div>
-                    <h3>Dépôts des 14 derniers jours</h3>
-                    <p>Nombre d'offres reçues par jour</p>
-                  </div>
-                </div>
-                <ColumnChart data={dash.jours} color={COLORS.progress} />
-              </section>
-
-              <section className="ev-card ev-chart-card ev-span-2">
-                <div className="ev-card-head">
-                  <div>
-                    <h3>Avancement par appel d'offres</h3>
-                    <p>Offres à évaluer, en cours et évaluées</p>
-                  </div>
-                </div>
-                <StackedBars rows={dash.parAppel} />
-              </section>
-
-              <section className="ev-card ev-chart-card ev-span-2">
-                <div className="ev-card-head">
-                  <div>
-                    <h3>Meilleure offre de chaque appel d'offres</h3>
-                    <p>Premier de chaque classement (note pondérée sur 20)</p>
-                  </div>
-                </div>
-                {dash.leaders.length === 0 ? (
-                  <p className="ev-empty-inline">Aucune évaluation complète pour le moment.</p>
-                ) : (
-                  <div className="ev-hbars">
-                    {dash.leaders.map(({ g, premier }) => (
-                      <div className="ev-hbar" key={g.id}>
-                        <div className="ev-hbar-label">
-                          <strong>{nomSoumissionnaire(premier.offre)}</strong>
-                          <small>{g.appel?.reference}</small>
-                        </div>
-                        <div className="ev-hbar-track">
-                          <i
-                            style={{
-                              width: `${Math.min(100, (premier.res.score / 20) * 100)}%`,
-                              background: classements[g.id]?.pret ? COLORS.done : COLORS.progress,
-                            }}
-                          />
-                        </div>
-                        <span className="ev-hbar-value">{formatScore(premier.res.score)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+          <div className="spat-page-toolbar">
+            <div>
+              <h2>{currentMenu?.label}</h2>
+              <p>{currentMenu?.description}</p>
             </div>
-          </>
-        )}
+            <button type="button" className="spat-button spat-button-secondary" onClick={loadDashboard} disabled={loading}>
+              <RefreshCw size={16} className={loading ? "spat-spin" : ""} />
+              Actualiser
+            </button>
+          </div>
 
-        {/* ================= APPELS D'OFFRES : LISTE ================= */}
-        {activeTab === "appels" && !appelSelectionne && (
-          <>
-            <section className="ev-card ev-list-card ev-filters-card">
-              <div className="ev-card-head ev-pad">
+          {loading && (
+            <div className="spat-loading-inline">
+              <RefreshCw size={18} className="spat-spin" /> Chargement des données...
+            </div>
+          )}
+
+          {/* ================= TABLEAU DE BORD ================= */}
+          {activeTab === "dashboard" && !loading && (
+            <>
+              <div className="spat-welcome">
                 <div>
-                  <h3>Sélectionnez un appel d'offres</h3>
+                  <span className="spat-welcome-label">ESPACE ÉVALUATEUR</span>
+                  <h2>Bonjour, {nomUtilisateur}</h2>
                   <p>
-                    Vous évaluerez uniquement les soumissionnaires ayant déposé une offre pour
-                    l'appel choisi. Chaque appel a son propre classement.
+                    {stats.aEvaluer > 0
+                      ? `${stats.aEvaluer} offre(s) attendent votre évaluation.`
+                      : "Toutes les offres reçues ont été prises en charge."}
                   </p>
                 </div>
+                <div className="spat-welcome-icon"><ClipboardCheck size={42} /></div>
               </div>
-            </section>
 
-            {loading ? (
-              <div className="ev-card">
-                <div className="ev-loading">
-                  <span className="ev-loader" />
-                  Chargement des appels d'offres…
-                </div>
+              <div className="spat-stats-grid ev-stats-5">
+                <StatCard icon={FolderOpen} label="Appels d'offres" value={dash.parAppel.length} detail="Avec dépôts" />
+                <StatCard icon={Users} label="Offres reçues" value={stats.total} detail="Tous appels confondus" />
+                <StatCard icon={Clock3} tone="warning" label="À évaluer" value={stats.aEvaluer} detail="Pas encore notées" />
+                <StatCard icon={CheckCircle2} tone="success" label="Évaluées" value={stats.evaluees} detail="Évaluation terminée" />
+                <StatCard
+                  icon={Gauge}
+                  label="Note moyenne"
+                  value={dash.moyenne != null ? formatScore(dash.moyenne) : "—"}
+                  suffix={dash.moyenne != null ? "/ 20" : ""}
+                  detail="Évaluations complètes"
+                />
               </div>
-            ) : groupes.length === 0 ? (
-              <div className="ev-card">
-                <div className="ev-empty">
-                  <FolderOpen size={34} />
-                  <h3>Aucun appel d'offres</h3>
-                  <p>Les appels d'offres et les dépôts apparaissent ici.</p>
-                </div>
+
+              <div className="ev-dash-grid">
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Répartition des offres</h3>
+                      <p>Par statut d'évaluation</p>
+                    </div>
+                  </div>
+                  <div className="ev-donut-wrap">
+                    <Donut data={dash.statuts} total={stats.total} center={`${dash.progression}%`} caption="évaluées" />
+                    <ul className="ev-legend">
+                      {dash.statuts.map((s) => (
+                        <li key={s.label}>
+                          <i style={{ background: s.color }} />
+                          <span>{s.label}</span>
+                          <strong>{s.value}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </section>
+
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Dépôts des 14 derniers jours</h3>
+                      <p>Nombre d'offres reçues par jour</p>
+                    </div>
+                  </div>
+                  <ColumnChart data={dash.jours} color={COLORS.progress} />
+                </section>
+
+                <section className="spat-panel ev-span-2">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Avancement par appel d'offres</h3>
+                      <p>Offres à évaluer, en cours et évaluées</p>
+                    </div>
+                  </div>
+                  <StackedBars rows={dash.parAppel} />
+                </section>
+
+                <section className="spat-panel ev-span-2">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Meilleure offre de chaque appel d'offres</h3>
+                      <p>Premier de chaque classement (note pondérée sur 20)</p>
+                    </div>
+                    <button type="button" className="spat-link-button" onClick={() => navigateTo("classement")}>
+                      Classement <ChevronRight size={16} />
+                    </button>
+                  </div>
+                  {dash.leaders.length === 0 ? (
+                    <p className="ev-empty-inline">Aucune évaluation complète pour le moment.</p>
+                  ) : (
+                    <div className="ev-hbars">
+                      {dash.leaders.map(({ g, premier }) => (
+                        <div className="ev-hbar" key={g.id}>
+                          <div className="ev-hbar-label">
+                            <strong>{nomSoumissionnaire(premier.offre)}</strong>
+                            <small>{g.appel?.reference}</small>
+                          </div>
+                          <div className="ev-hbar-track">
+                            <i
+                              style={{
+                                width: `${Math.min(100, (premier.res.score / 20) * 100)}%`,
+                                background: classements[g.id]?.pret ? COLORS.done : COLORS.progress,
+                              }}
+                            />
+                          </div>
+                          <span className="ev-hbar-value">{formatScore(premier.res.score)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="spat-panel ev-span-2">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Activité récente</h3>
+                      <p>Vos 5 dernières évaluations.</p>
+                    </div>
+                    <button type="button" className="spat-link-button" onClick={() => navigateTo("historique")}>
+                      Tout voir <ChevronRight size={16} />
+                    </button>
+                  </div>
+                  {historique.length === 0 ? (
+                    <div className="spat-empty">
+                      <History size={28} />
+                      <strong>Aucune activité pour le moment</strong>
+                      <p>Vos évaluations apparaîtront ici.</p>
+                    </div>
+                  ) : (
+                    <div className="spat-activity-list">
+                      {historique.slice(0, 5).map((h) => (
+                        <ActiviteLigne key={getIdOffre(h.offre)} h={h} />
+                      ))}
+                    </div>
+                  )}
+                </section>
               </div>
+            </>
+          )}
+
+          {/* ================= APPELS D'OFFRES : LISTE ================= */}
+          {activeTab === "appels" && !appelSelectionne && !loading && (
+            groupes.length === 0 ? (
+              <section className="spat-panel">
+                <div className="spat-empty">
+                  <FolderOpen size={30} />
+                  <strong>Aucune offre</strong>
+                  <p>Les offres et les dépôts apparaissent ici.</p>
+                </div>
+              </section>
             ) : (
               <div className="ev-appels">
                 {groupes.map((g) => (
@@ -1101,511 +1266,547 @@ export default function EvaluateurPage() {
                   />
                 ))}
               </div>
-            )}
-          </>
-        )}
+            )
+          )}
 
-        {/* ================= APPELS D'OFFRES : DÉTAIL D'UN APPEL ================= */}
-        {activeTab === "appels" && appelSelectionne && (
-          <>
-            <section className="ev-appel ev-appel-head">
-              <div className="ev-appel-top">
-                <div className="ev-appel-info">
-                  <button
-                    type="button"
-                    className="ev-btn ev-btn-ghost ev-btn-sm"
-                    onClick={() => setSelectedAppelId(null)}
-                  >
-                    <ChevronLeft size={15} />
-                    Tous les appels d'offres
-                  </button>
-                  <div className="ev-appel-line">
-                    <span className="ev-ref">{appelSelectionne.appel?.reference || "—"}</span>
-                    <span className={`ev-chip ${appelStatutInfo(appelSelectionne.appel).tone}`}>
-                      {appelStatutInfo(appelSelectionne.appel).label}
-                    </span>
-                  </div>
-                  <h3>{appelSelectionne.appel?.objet || "Appel d'offres"}</h3>
-                  <div className="ev-appel-meta">
-                    <span>
-                      <MapPin size={14} />
-                      {appelSelectionne.appel?.lieuExecution || "Lieu non précisé"}
-                    </span>
-                    <span>
-                      <CalendarDays size={14} />
-                      Limite : {formatDate(appelSelectionne.appel?.dateLimiteDepot)}
-                    </span>
+          {/* ================= APPELS D'OFFRES : DÉTAIL ================= */}
+          {activeTab === "appels" && appelSelectionne && !loading && (
+            <>
+              <section className="ev-appel ev-appel-head">
+                <div className="ev-appel-top">
+                  <div className="ev-appel-info">
+                    <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={() => setSelectedAppelId(null)}>
+                      <ChevronLeft size={15} />
+                      Toutes les offres
+                    </button>
+                    <div className="ev-appel-line">
+                      <span className="ev-ref">{appelSelectionne.appel?.reference || "—"}</span>
+                      <span className={`spat-badge spat-badge-${appelStatutInfo(appelSelectionne.appel).tone}`}>
+                        {appelStatutInfo(appelSelectionne.appel).label}
+                      </span>
+                    </div>
+                    <h3>{appelSelectionne.appel?.objet || "Appel d'offres"}</h3>
+                    <div className="ev-appel-meta">
+                      <span><MapPin size={14} />{appelSelectionne.appel?.lieuExecution || "Lieu non précisé"}</span>
+                      <span><CalendarDays size={14} />Limite : {formatDate(appelSelectionne.appel?.dateLimiteDepot)}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </section>
-
-            <div className="ev-segment ev-tabs">
-              <button
-                type="button"
-                className={appelTab === "soumissionnaires" ? "active" : ""}
-                onClick={() => setAppelTab("soumissionnaires")}
-              >
-                Soumissionnaires ({appelSelectionne.offres.length})
-              </button>
-              <button
-                type="button"
-                className={appelTab === "classement" ? "active" : ""}
-                onClick={() => setAppelTab("classement")}
-              >
-                Classement
-              </button>
-            </div>
-
-            {appelTab === "soumissionnaires" && (
-              <section className="ev-card ev-list-card">
-                <div className="ev-toolbar">
-                  <div className="ev-search">
-                    <Search size={17} />
-                    <input
-                      type="search"
-                      placeholder="Rechercher : soumissionnaire, NIF, email…"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </div>
-                  <select
-                    value={statutFilter}
-                    onChange={(e) => setStatutFilter(e.target.value)}
-                    aria-label="Filtrer par statut"
-                  >
-                    <option value="TOUS">Tous les statuts</option>
-                    <option value="DEPOSEE">À évaluer</option>
-                    <option value="EN_EVALUATION">En cours</option>
-                    <option value="EVALUEE">Évaluées</option>
-                  </select>
-                </div>
-
-                {offresFiltrees.length === 0 ? (
-                  <p className="ev-empty-inline ev-m">
-                    Aucun soumissionnaire n'a déposé d'offre pour cet appel d'offres.
-                  </p>
-                ) : (
-                  <div className="ev-table-wrap">
-                    <table className="ev-table">
-                      <thead>
-                        <tr>
-                          <th>Soumissionnaire</th>
-                          <th>Contact</th>
-                          <th>Déposée le</th>
-                          <th>Statut</th>
-                          <th>Note</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {offresFiltrees.map((o) => {
-                          const res = scores[getIdOffre(o)];
-                          const st = statutInfo(o);
-                          return (
-                            <tr key={getIdOffre(o)}>
-                              <td>
-                                <strong className="ev-cell-name">{nomSoumissionnaire(o)}</strong>
-                                <small>{typeLabel(o)}</small>
-                              </td>
-                              <td>
-                                <span className="ev-cell-line">{o.email || "—"}</span>
-                                <small>{o.telephone || ""}</small>
-                              </td>
-                              <td>{formatDate(o.dateDepot)}</td>
-                              <td>
-                                <span className={`ev-chip ${st.tone}`}>{st.label}</span>
-                              </td>
-                              <td>
-                                {res ? (
-                                  <span className="ev-cell-score">
-                                    <strong>{formatScore(res.score)}</strong> / 20
-                                    {!res.complet && (
-                                      <small>
-                                        {res.nombreNotes}/{res.totalCriteres} critères
-                                      </small>
-                                    )}
-                                  </span>
-                                ) : (
-                                  <span className="ev-muted">Non noté</span>
-                                )}
-                              </td>
-                              <td className="ev-cell-action">
-                                <button
-                                  type="button"
-                                  className="ev-btn ev-btn-primary ev-btn-sm"
-                                  onClick={() => openOffre(o)}
-                                  disabled={detailLoading}
-                                >
-                                  Évaluer
-                                  <ChevronRight size={15} />
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
               </section>
-            )}
 
-            {appelTab === "classement" && (
-              <RankingPanel
-                g={appelSelectionne}
-                classement={classements[appelSelectionne.id]}
-                {...rankingProps}
-              />
-            )}
-          </>
-        )}
-
-        {/* ================= CLASSEMENT (un appel d'offres à la fois) ================= */}
-        {activeTab === "classement" && (
-          <>
-            <section className="ev-card ev-list-card ev-filters-card">
-              <div className="ev-toolbar">
-                <select
-                  value={classementGroupe ? String(classementGroupe.id) : ""}
-                  className="ev-select-wide"
-                  onChange={(e) => setClassementAppelId(e.target.value)}
-                  aria-label="Choisir un appel d'offres"
-                  disabled={groupesAvecDepots.length === 0}
-                >
-                  {groupesAvecDepots.length === 0 && <option value="">Aucun appel avec dépôts</option>}
-                  {groupesAvecDepots.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.appel?.reference || `#${g.id}`} — {g.appel?.objet || "Appel d'offres"}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </section>
-
-            {loading ? (
-              <div className="ev-card">
-                <div className="ev-loading">
-                  <span className="ev-loader" />
-                  Calcul du classement…
-                </div>
-              </div>
-            ) : !classementGroupe ? (
-              <div className="ev-card">
-                <div className="ev-empty">
-                  <Trophy size={34} />
-                  <h3>Aucun dépôt reçu</h3>
-                  <p>Le classement apparaît pour chaque appel d'offres ayant reçu des dépôts.</p>
-                </div>
-              </div>
-            ) : (
-              <RankingPanel
-                g={classementGroupe}
-                classement={classements[classementGroupe.id]}
-                {...rankingProps}
-              />
-            )}
-          </>
-        )}
-
-        {/* ================= POP-UP D'EVALUATION ================= */}
-        {offre && (
-          <div
-            className="ev-modal-overlay"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget && !saving) closeOffre();
-            }}
-          >
-            <section className="ev-modal" role="dialog" aria-modal="true" aria-label="Évaluation du dossier">
-              <header className="ev-modal-head">
-                <div className="ev-modal-title">
-                  <div className="ev-hero-top">
-                    <span className="ev-ref">{getAppel(offre).reference || "Appel d'offres"}</span>
-                    <span className={`ev-chip ${statutInfo(offre).tone}`}>{statutInfo(offre).label}</span>
-                  </div>
-                  <h2>{nomSoumissionnaire(offre)}</h2>
-                  <p>
-                    {getAppel(offre).objet || "Offre à évaluer"} · déposée le {formatDate(offre.dateDepot)}
-                  </p>
-                </div>
-
-                <div className="ev-modal-score">
-                  <span>Note pondérée</span>
-                  <strong>
-                    {scoreLive ? formatScore(scoreLive.score) : "—"}
-                    <small> / 20</small>
-                  </strong>
-                  <div className="ev-progress">
-                    <i
-                      style={{
-                        width: `${
-                          criteresOffre.length
-                            ? ((scoreLive?.nombreNotes || 0) / criteresOffre.length) * 100
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
-                  <em>
-                    {scoreLive?.nombreNotes || 0} / {criteresOffre.length} critères
-                  </em>
-                </div>
-
+              <div className="spat-filter-tabs" style={{ marginBottom: 18 }}>
                 <button
                   type="button"
-                  className="ev-icon-btn ev-modal-close"
-                  onClick={closeOffre}
-                  disabled={saving}
-                  aria-label="Fermer"
+                  className={`spat-filter-tab ${appelTab === "soumissionnaires" ? "spat-filter-active" : ""}`}
+                  onClick={() => setAppelTab("soumissionnaires")}
                 >
-                  <X size={20} />
+                  Soumissionnaires
+                  <span className="spat-filter-count">{appelSelectionne.offres.length}</span>
                 </button>
-              </header>
+                <button
+                  type="button"
+                  className={`spat-filter-tab ${appelTab === "classement" ? "spat-filter-active" : ""}`}
+                  onClick={() => setAppelTab("classement")}
+                >
+                  Classement
+                </button>
+              </div>
 
-              <div className="ev-modal-scroll">
-                {noticeBox}
-
-                <div className="ev-segment ev-only-mobile-flex">
-                  <button
-                    type="button"
-                    className={detailTab === "dossier" ? "active" : ""}
-                    onClick={() => setDetailTab("dossier")}
-                  >
-                    Dossier
-                  </button>
-                  <button
-                    type="button"
-                    className={detailTab === "notation" ? "active" : ""}
-                    onClick={() => setDetailTab("notation")}
-                  >
-                    Notation
-                  </button>
-                </div>
-
-                <div className="ev-workspace">
-                  {/* ---------- Dossier ---------- */}
-                  <div className={`ev-col ${detailTab === "dossier" ? "" : "ev-hide-mobile"}`}>
-                    <section className="ev-card">
-                      <h3>Soumissionnaire</h3>
-                      <dl className="ev-facts">
-                        <Fact icon={Building2} label="Profil" value={typeLabel(offre)} />
-                        {offre.entreprise && <Fact icon={Building2} label="Entreprise" value={offre.entreprise} />}
-                        {offre.nomSoumissionnaire && (
-                          <Fact icon={UserRound} label="Nom et prénom" value={offre.nomSoumissionnaire} />
-                        )}
-                        {offre.nif && <Fact icon={Hash} label="NIF" value={offre.nif} />}
-                        {offre.stat && <Fact icon={Hash} label="STAT" value={offre.stat} />}
-                        <Fact icon={MapPin} label="Adresse" value={offre.adresse} />
-                        <Fact icon={Mail} label="Email" value={offre.email} />
-                        <Fact icon={Phone} label="Téléphone" value={offre.telephone} />
-                        <Fact icon={Hash} label="Accusé de réception" value={offre.accuseDeReception} mono />
-                      </dl>
-                    </section>
-
-                    <section className="ev-card">
-                      <div className="ev-card-head">
-                        <h3>Pièces du dossier</h3>
-                        <span className="ev-count">{documents.length}</span>
-                      </div>
-
-                      {documents.length === 0 ? (
-                        <p className="ev-empty-inline">Aucun document déposé.</p>
-                      ) : (
-                        <ul className="ev-docs">
-                          {documents.map((doc) => {
-                            const Icon = docIcon(doc);
-                            const active = preview?.doc?.cle === doc.cle;
-                            return (
-                              <li key={doc.cle} className={active ? "active" : ""}>
-                                <span className="ev-doc-icon">
-                                  <Icon size={19} />
-                                </span>
-                                <div className="ev-doc-text">
-                                  <strong>{doc.libelle}</strong>
-                                  <small>
-                                    {doc.categorie} · {doc.nomFichier}
-                                  </small>
-                                </div>
-                                <button type="button" className="ev-icon-btn" title="Aperçu" onClick={() => previewDocument(doc)}>
-                                  <Eye size={17} />
-                                </button>
-                                <button type="button" className="ev-icon-btn" title="Télécharger" onClick={() => downloadDocument(doc)}>
-                                  <Download size={17} />
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </section>
-
-                    {(preview || previewLoading) && (
-                      <section className="ev-card ev-preview">
-                        <div className="ev-card-head">
-                          <h3>{preview?.doc?.libelle || "Chargement…"}</h3>
-                          {preview && (
-                            <button type="button" className="ev-icon-btn" onClick={resetPreview} aria-label="Fermer l'aperçu">
-                              <X size={17} />
-                            </button>
-                          )}
-                        </div>
-
-                        {previewLoading ? (
-                          <div className="ev-loading">
-                            <span className="ev-loader" />
-                            Chargement du document…
-                          </div>
-                        ) : preview.kind === "image" ? (
-                          <img src={preview.url} alt={preview.doc.libelle} />
-                        ) : preview.kind === "pdf" ? (
-                          <iframe src={preview.url} title={preview.doc.libelle} />
-                        ) : (
-                          <p className="ev-empty-inline">
-                            Aperçu indisponible pour ce format. Utilisez le téléchargement.
-                          </p>
-                        )}
-                      </section>
-                    )}
+              {appelTab === "soumissionnaires" && (
+                <section className="spat-panel">
+                  <div className="spat-table-tools">
+                    <div className="spat-search">
+                      <Search size={18} />
+                      <input
+                        type="search"
+                        placeholder="Soumissionnaire, NIF, e-mail..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                      />
+                    </div>
+                    <select className="ev-select" value={statutFilter} onChange={(e) => setStatutFilter(e.target.value)} aria-label="Filtrer par statut">
+                      <option value="TOUS">Tous les statuts</option>
+                      <option value="DEPOSEE">À évaluer</option>
+                      <option value="EN_EVALUATION">En cours</option>
+                      <option value="EVALUEE">Évaluées</option>
+                    </select>
                   </div>
 
-                  {/* ---------- Notation ---------- */}
-                  <form
-                    className={`ev-col ev-grid-col ${detailTab === "notation" ? "" : "ev-hide-mobile"}`}
-                    onSubmit={saveEvaluations}
-                  >
-                    <section className="ev-card">
-                      <div className="ev-card-head">
-                        <div>
-                          <h3>Grille de notation</h3>
-                          <p>Chaque critère est noté sur 20.</p>
-                        </div>
-                        <span className="ev-count">
-                          Σ pondérations : {totalPonderation.toLocaleString("fr-FR")} %
-                        </span>
-                      </div>
-
-                      {criteresOffre.length === 0 ? (
-                        <p className="ev-empty-inline">Aucun critère n'est configuré pour cet appel d'offres.</p>
-                      ) : (
-                        <div className="ev-criteria">
-                          {criteresOffre.map((row) => {
-                            const id = critId(row);
-                            const valeur = notesSaisie[id] ?? "";
-                            const saved = notesSauvees.find((n) => Number(n.idCritere) === Number(id));
-                            const description = critDescription(row);
-
+                  {offresFiltrees.length === 0 ? (
+                    <p className="ev-empty-inline">Aucun soumissionnaire n'a déposé d'offre pour cet appel d'offres.</p>
+                  ) : (
+                    <div className="spat-table-wrapper">
+                      <table className="spat-table">
+                        <thead>
+                          <tr>
+                            <th>Soumissionnaire</th>
+                            <th>Contact</th>
+                            <th>Déposée le</th>
+                            <th>Statut</th>
+                            <th>Note</th>
+                            <th />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {offresFiltrees.map((o) => {
+                            const res = scores[getIdOffre(o)];
+                            const st = statutInfo(o);
                             return (
-                              <article className="ev-criterion" key={id}>
-                                <header>
-                                  <div>
-                                    <h4>{critNom(row)}</h4>
-                                    {description && <p>{description}</p>}
+                              <tr key={getIdOffre(o)}>
+                                <td>
+                                  <div className="spat-user-cell">
+                                    <div className="spat-user-avatar">{initiale(nomSoumissionnaire(o))}</div>
+                                    <div>
+                                      <strong>{nomSoumissionnaire(o)}</strong>
+                                      <small>{typeLabel(o)}</small>
+                                    </div>
                                   </div>
-                                  <span className="ev-weight">{critPonderation(row)} %</span>
-                                </header>
-
-                                <div className="ev-note-row">
-                                  <input
-                                    type="range"
-                                    min="0"
-                                    max="20"
-                                    step="0.5"
-                                    value={valeur === "" ? 0 : valeur}
-                                    onChange={(e) => updateNote(id, e.target.value)}
-                                    disabled={saving}
-                                    aria-label={`Curseur de note pour ${critNom(row)}`}
-                                    className={valeur === "" ? "untouched" : ""}
-                                  />
-                                  <label className="ev-note-input">
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max="20"
-                                      step="0.01"
-                                      value={valeur}
-                                      onChange={(e) => updateNote(id, e.target.value)}
-                                      placeholder="–"
-                                      disabled={saving}
-                                    />
-                                    <span>/ 20</span>
-                                  </label>
-                                </div>
-
-                                <textarea
-                                  rows={2}
-                                  value={commentaires[id] ?? ""}
-                                  onChange={(e) => setCommentaires((p) => ({ ...p, [id]: e.target.value }))}
-                                  placeholder="Justification (facultatif)"
-                                  disabled={saving}
-                                />
-
-                                {saved && (
-                                  <div className="ev-saved">
-                                    <span>
-                                      <CheckCircle2 size={14} />
-                                      Note enregistrée : {Number(saved.note)} / 20
+                                </td>
+                                <td className="ev-table-small">
+                                  <span className="ev-cell-line">{o.email || "—"}</span>
+                                  <small>{o.telephone || ""}</small>
+                                </td>
+                                <td>{formatDate(o.dateDepot)}</td>
+                                <td><span className={`spat-badge spat-badge-${st.tone}`}>{st.label}</span></td>
+                                <td>
+                                  {res ? (
+                                    <span className="ev-cell-score">
+                                      <strong>{formatScore(res.score)}</strong> / 20
+                                      {!res.complet && <small>{res.nombreNotes}/{res.totalCriteres} critères</small>}
                                     </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => deleteNote(id)}
-                                      disabled={deletingId === saved.idNoter}
-                                    >
-                                      {deletingId === saved.idNoter ? (
-                                        <RefreshCw size={14} className="ev-spin" />
-                                      ) : (
-                                        <Trash2 size={14} />
-                                      )}
-                                      Supprimer
-                                    </button>
-                                  </div>
-                                )}
-                              </article>
+                                  ) : (
+                                    <span className="ev-muted">Non noté</span>
+                                  )}
+                                </td>
+                                <td className="ev-cell-action">
+                                  <button type="button" className="spat-button spat-button-primary spat-button-sm" onClick={() => openOffre(o)} disabled={detailLoading}>
+                                    Évaluer <ChevronRight size={15} />
+                                  </button>
+                                </td>
+                              </tr>
                             );
                           })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {appelTab === "classement" && (
+                <RankingPanel g={appelSelectionne} classement={classements[appelSelectionne.id]} {...rankingProps} />
+              )}
+            </>
+          )}
+
+          {/* ================= CLASSEMENT ================= */}
+          {activeTab === "classement" && !loading && (
+            <>
+              <section className="spat-panel" style={{ marginBottom: 18 }}>
+                <div className="spat-table-tools" style={{ marginBottom: 0 }}>
+                  <select
+                    value={classementGroupe ? String(classementGroupe.id) : ""}
+                    className="ev-select ev-select-wide"
+                    onChange={(e) => setClassementAppelId(e.target.value)}
+                    aria-label="Choisir un appel d'offres"
+                    disabled={groupesAvecDepots.length === 0}
+                  >
+                    {groupesAvecDepots.length === 0 && <option value="">Aucun appel avec dépôts</option>}
+                    {groupesAvecDepots.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.appel?.reference || `#${g.id}`} — {g.appel?.objet || "Appel d'offres"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </section>
+
+              {!classementGroupe ? (
+                <section className="spat-panel">
+                  <div className="spat-empty">
+                    <Trophy size={30} />
+                    <strong>Aucun dépôt reçu</strong>
+                    <p>Le classement apparaît pour chaque appel d'offres ayant reçu des dépôts.</p>
+                  </div>
+                </section>
+              ) : (
+                <RankingPanel g={classementGroupe} classement={classements[classementGroupe.id]} {...rankingProps} />
+              )}
+            </>
+          )}
+
+          {/* ================= HISTORIQUE ================= */}
+          {activeTab === "historique" && !loading && (
+            <>
+              <div className="spat-stats-grid">
+                <StatCard icon={History} label="Total des évaluations" value={historique.length} detail="Offres déjà notées" />
+                <StatCard icon={Clock} tone="warning" label="En cours" value={compterHistorique("EN_COURS")} detail="Évaluation incomplète" />
+                <StatCard icon={CheckCircle2} tone="success" label="Complètes" value={compterHistorique("COMPLETE")} detail="Tous les critères notés" />
+                <StatCard icon={Send} tone="info" label="Transmises" value={compterHistorique("TRANSMISE")} detail="Envoyées au Responsable" />
+              </div>
+
+              <section className="spat-panel">
+                <div className="spat-panel-heading spat-panel-heading-wrap">
+                  <div>
+                    <h3>Historique des évaluations</h3>
+                    <p>De la plus récente à la plus ancienne.</p>
+                  </div>
+                </div>
+
+                <div className="spat-table-tools">
+                  <div className="spat-filter-tabs" role="tablist" aria-label="Filtrer par statut">
+                    {FILTRES_HISTORIQUE.map((f) => (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={filtreHistorique === f.id}
+                        key={f.id}
+                        className={`spat-filter-tab ${filtreHistorique === f.id ? "spat-filter-active" : ""}`}
+                        onClick={() => setFiltreHistorique(f.id)}
+                      >
+                        {f.label}
+                        <span className="spat-filter-count">{compterHistorique(f.id)}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="spat-search">
+                    <Search size={18} />
+                    <input
+                      value={searchHistorique}
+                      onChange={(e) => setSearchHistorique(e.target.value)}
+                      placeholder="Soumissionnaire, référence, objet..."
+                    />
+                  </div>
+                </div>
+
+                <div className="spat-table-wrapper">
+                  <table className="spat-table">
+                    <thead>
+                      <tr>
+                        <th>Soumissionnaire</th>
+                        <th>Appel d'offres</th>
+                        <th>Dernière activité</th>
+                        <th>Critères</th>
+                        <th>Note</th>
+                        <th>Statut</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {historiqueFiltre.map((h) => (
+                        <tr key={getIdOffre(h.offre)}>
+                          <td>
+                            <div className="spat-user-cell">
+                              <div className="spat-user-avatar">{initiale(nomSoumissionnaire(h.offre))}</div>
+                              <div>
+                                <strong>{nomSoumissionnaire(h.offre)}</strong>
+                                <small>{typeLabel(h.offre)}</small>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="ev-ref">{h.g.appel?.reference || `#${h.g.id}`}</span>
+                            <small className="ev-cell-title" style={{ display: "block", fontWeight: 500, color: "var(--muted)", fontSize: 11.5 }}>
+                              {h.g.appel?.objet || ""}
+                            </small>
+                          </td>
+                          <td>
+                            {h.quand ? formatDate(h.quand, h.datePrecise) : "—"}
+                            {!h.datePrecise && <small style={{ display: "block", color: "var(--muted)", fontSize: 11 }}>date de dépôt</small>}
+                          </td>
+                          <td>{h.res.nombreNotes}/{h.res.totalCriteres}</td>
+                          <td className="ev-cell-score"><strong>{formatScore(h.res.score)}</strong> / 20</td>
+                          <td>
+                            {h.transmise ? (
+                              <span className="spat-badge spat-badge-info">Transmise</span>
+                            ) : h.res.complet ? (
+                              <span className="spat-badge spat-badge-success">Complète</span>
+                            ) : (
+                              <span className="spat-badge spat-badge-warning">En cours</span>
+                            )}
+                          </td>
+                          <td className="ev-cell-action">
+                            <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={() => openOffre(h.offre)} disabled={detailLoading}>
+                              <Eye size={15} /> Consulter
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {historiqueFiltre.length === 0 && (
+                        <tr>
+                          <td colSpan="7">
+                            <div className="spat-empty">
+                              <History size={30} />
+                              <strong>Aucune évaluation trouvée</strong>
+                              <p>Modifiez le filtre ou la recherche, ou évaluez une offre.</p>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="ev-history-note">
+                  {historiqueFiltre.length} évaluation(s) affichée(s) sur {historique.length}
+                </p>
+              </section>
+            </>
+          )}
+        </section>
+      </main>
+
+      {/* ===================== FENÊTRE D'ÉVALUATION ===================== */}
+      {offre && (
+        <div
+          className="spat-modal-overlay ev-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !saving) closeOffre();
+          }}
+        >
+          <section className="ev-modal" role="dialog" aria-modal="true" aria-label="Évaluation du dossier">
+            <header className="ev-modal-head">
+              <div className="ev-modal-title">
+                <div className="ev-modal-top">
+                  <span className="ev-ref">{getAppel(offre).reference || "Appel d'offres"}</span>
+                  <span className={`spat-badge spat-badge-${statutInfo(offre).tone}`}>{statutInfo(offre).label}</span>
+                </div>
+                <h2>{nomSoumissionnaire(offre)}</h2>
+                <p>{getAppel(offre).objet || "Offre à évaluer"} · déposée le {formatDate(offre.dateDepot)}</p>
+              </div>
+
+              <div className="ev-modal-score">
+                <span>Note pondérée</span>
+                <strong>
+                  {scoreLive ? formatScore(scoreLive.score) : "—"}
+                  <small> / 20</small>
+                </strong>
+                <div className="ev-progress">
+                  <i
+                    style={{
+                      width: `${criteresOffre.length ? ((scoreLive?.nombreNotes || 0) / criteresOffre.length) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+                <em>{scoreLive?.nombreNotes || 0} / {criteresOffre.length} critères</em>
+              </div>
+
+              <button type="button" className="ev-modal-close" onClick={closeOffre} disabled={saving} aria-label="Fermer">
+                <X size={20} />
+              </button>
+            </header>
+
+            <div className="ev-modal-scroll">
+              {noticeBox}
+
+              <div className="spat-filter-tabs ev-tabs-mobile">
+                <button type="button" className={`spat-filter-tab ${detailTab === "dossier" ? "spat-filter-active" : ""}`} onClick={() => setDetailTab("dossier")}>
+                  Dossier
+                </button>
+                <button type="button" className={`spat-filter-tab ${detailTab === "notation" ? "spat-filter-active" : ""}`} onClick={() => setDetailTab("notation")}>
+                  Notation
+                </button>
+              </div>
+
+              <div className="ev-workspace">
+                {/* ---------- Dossier ---------- */}
+                <div className={`ev-col ${detailTab === "dossier" ? "" : "ev-hide-mobile"}`}>
+                  <section className="ev-card">
+                    <h3>Soumissionnaire</h3>
+                    <dl className="ev-facts">
+                      <Fact icon={Building2} label="Profil" value={typeLabel(offre)} />
+                      {offre.entreprise && <Fact icon={Building2} label="Entreprise" value={offre.entreprise} />}
+                      {offre.nomSoumissionnaire && <Fact icon={UserRound} label="Nom et prénom" value={offre.nomSoumissionnaire} />}
+                      {offre.nif && <Fact icon={Hash} label="NIF" value={offre.nif} />}
+                      {offre.stat && <Fact icon={Hash} label="STAT" value={offre.stat} />}
+                      <Fact icon={MapPin} label="Adresse" value={offre.adresse} />
+                      <Fact icon={Mail} label="E-mail" value={offre.email} />
+                      <Fact icon={Phone} label="Téléphone" value={offre.telephone} />
+                      <Fact icon={Hash} label="Accusé de réception" value={offre.accuseDeReception} mono />
+                    </dl>
+                  </section>
+
+                  <section className="ev-card">
+                    <div className="ev-card-head">
+                      <h3>Pièces du dossier</h3>
+                      <span className="ev-count">{documents.length}</span>
+                    </div>
+
+                    {documents.length === 0 ? (
+                      <p className="ev-empty-inline">Aucun document déposé.</p>
+                    ) : (
+                      <ul className="ev-docs">
+                        {documents.map((doc) => {
+                          const Icon = docIcon(doc);
+                          const active = preview?.doc?.cle === doc.cle;
+                          return (
+                            <li key={doc.cle} className={active ? "active" : ""}>
+                              <span className="ev-doc-icon"><Icon size={19} /></span>
+                              <div className="ev-doc-text">
+                                <strong>{doc.libelle}</strong>
+                                <small>{doc.categorie} · {doc.nomFichier}</small>
+                              </div>
+                              <button type="button" className="spat-icon-button" title="Aperçu" onClick={() => previewDocument(doc)}>
+                                <Eye size={16} />
+                              </button>
+                              <button type="button" className="spat-icon-button" title="Télécharger" onClick={() => downloadDocument(doc)}>
+                                <Download size={16} />
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+
+                  {(preview || previewLoading) && (
+                    <section className="ev-card ev-preview">
+                      <div className="ev-card-head">
+                        <h3>{preview?.doc?.libelle || "Chargement…"}</h3>
+                        {preview && (
+                          <button type="button" className="spat-icon-button" onClick={resetPreview} aria-label="Fermer l'aperçu">
+                            <X size={16} />
+                          </button>
+                        )}
+                      </div>
+
+                      {previewLoading ? (
+                        <div className="spat-loading-inline" style={{ marginBottom: 0 }}>
+                          <RefreshCw size={18} className="spat-spin" /> Chargement du document...
                         </div>
+                      ) : preview.kind === "image" ? (
+                        <img src={preview.url} alt={preview.doc.libelle} />
+                      ) : preview.kind === "pdf" ? (
+                        <iframe src={preview.url} title={preview.doc.libelle} />
+                      ) : (
+                        <p className="ev-empty-inline">Aperçu indisponible pour ce format. Utilisez le téléchargement.</p>
                       )}
                     </section>
+                  )}
+                </div>
 
-                    {criteresOffre.length > 0 && (
-                      <div className="ev-savebar">
-                        <div>
-                          <span>Note pondérée</span>
-                          <strong>{scoreLive ? formatScore(scoreLive.score) : "—"} / 20</strong>
-                        </div>
-                        <button type="submit" className="ev-btn ev-btn-primary" disabled={saving}>
-                          {saving ? (
-                            <>
-                              <RefreshCw size={16} className="ev-spin" />
-                              Enregistrement…
-                            </>
-                          ) : (
-                            <>
-                              <Save size={16} />
-                              Enregistrer l'évaluation
-                            </>
-                          )}
-                        </button>
+                {/* ---------- Notation ---------- */}
+                <form
+                  className={`ev-col ${detailTab === "notation" ? "" : "ev-hide-mobile"}`}
+                  onSubmit={saveEvaluations}
+                >
+                  <section className="ev-card">
+                    <div className="ev-card-head">
+                      <div>
+                        <h3>Grille de notation</h3>
+                        <p>Chaque critère est noté sur 20.</p>
+                      </div>
+                      <span className="ev-count">Σ pondérations : {totalPonderation.toLocaleString("fr-FR")} %</span>
+                    </div>
+
+                    {criteresOffre.length === 0 ? (
+                      <p className="ev-empty-inline">Aucun critère n'est configuré pour cet appel d'offres.</p>
+                    ) : (
+                      <div className="ev-criteria">
+                        {criteresOffre.map((row) => {
+                          const id = critId(row);
+                          const valeur = notesSaisie[id] ?? "";
+                          const saved = notesSauvees.find((n) => Number(n.idCritere) === Number(id));
+                          const description = critDescription(row);
+
+                          return (
+                            <article className="ev-criterion" key={id}>
+                              <header>
+                                <div>
+                                  <h4>{critNom(row)}</h4>
+                                  {description && <p>{description}</p>}
+                                </div>
+                                <span className="ev-weight">{critPonderation(row)} %</span>
+                              </header>
+
+                              <div className="ev-note-row">
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max="20"
+                                  step="0.5"
+                                  value={valeur === "" ? 0 : valeur}
+                                  onChange={(e) => updateNote(id, e.target.value)}
+                                  disabled={saving}
+                                  aria-label={`Curseur de note pour ${critNom(row)}`}
+                                  className={valeur === "" ? "untouched" : ""}
+                                />
+                                <label className="ev-note-input">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="20"
+                                    step="0.01"
+                                    value={valeur}
+                                    onChange={(e) => updateNote(id, e.target.value)}
+                                    placeholder="–"
+                                    disabled={saving}
+                                  />
+                                  <span>/ 20</span>
+                                </label>
+                              </div>
+
+                              <textarea
+                                rows={2}
+                                value={commentaires[id] ?? ""}
+                                onChange={(e) => setCommentaires((p) => ({ ...p, [id]: e.target.value }))}
+                                placeholder="Justification (facultatif)"
+                                disabled={saving}
+                              />
+
+                              {saved && (
+                                <div className="ev-saved">
+                                  <span>
+                                    <CheckCircle2 size={14} />
+                                    Note enregistrée : {Number(saved.note)} / 20
+                                  </span>
+                                  <button type="button" onClick={() => deleteNote(id)} disabled={deletingId === saved.idNoter}>
+                                    {deletingId === saved.idNoter ? <RefreshCw size={14} className="spat-spin" /> : <Trash2 size={14} />}
+                                    Supprimer
+                                  </button>
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
                       </div>
                     )}
-                  </form>
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
+                  </section>
 
-        {/* ================= AGRANDISSEMENT D'UNE PHOTO ================= */}
-        {zoom && (
-          <div className="ev-lightbox" onClick={() => setZoom(null)}>
-            <button type="button" className="ev-icon-btn" onClick={() => setZoom(null)} aria-label="Fermer">
-              <X size={22} />
-            </button>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={zoom} alt="Photo de l'appel d'offres" />
-          </div>
-        )}
-      </section>
-    </main>
+                  {criteresOffre.length > 0 && (
+                    <div className="ev-savebar">
+                      <div>
+                        <span>Note pondérée</span>
+                        <strong>{scoreLive ? formatScore(scoreLive.score) : "—"} / 20</strong>
+                      </div>
+                      <button type="submit" className="spat-button spat-button-primary" disabled={saving}>
+                        {saving ? (
+                          <><RefreshCw size={16} className="spat-spin" /> Enregistrement…</>
+                        ) : (
+                          <><Save size={16} /> Enregistrer l'évaluation</>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </form>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ===================== AGRANDISSEMENT PHOTO ===================== */}
+      {zoom && (
+        <div className="ev-lightbox" onClick={() => setZoom(null)}>
+          <button type="button" onClick={() => setZoom(null)} aria-label="Fermer">
+            <X size={22} />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={zoom} alt="Photo de l'appel d'offres" />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1613,34 +1814,52 @@ export default function EvaluateurPage() {
    COMPOSANTS
 ===================================================== */
 
+function StatCard({ icon: Icon, label, value, detail, tone, suffix }) {
+  return (
+    <article className={`spat-stat-card ${tone ? `spat-tone-${tone}` : ""}`}>
+      <div className="spat-stat-icon"><Icon size={22} /></div>
+      <span className="spat-stat-label">{label}</span>
+      <strong className="spat-stat-value">
+        {value}
+        {suffix && <span className="ev-stat-suffix"> {suffix}</span>}
+      </strong>
+      <small className="spat-stat-detail">{detail}</small>
+    </article>
+  );
+}
+
 function Fact({ icon: Icon, label, value, mono }) {
   return (
     <div className="ev-fact">
-      <dt>
-        <Icon size={14} />
-        {label}
-      </dt>
+      <dt><Icon size={14} />{label}</dt>
       <dd className={mono ? "mono" : ""}>{value || "Non renseigné"}</dd>
     </div>
   );
 }
 
-function Stat({ icon: Icon, label, value, suffix, tone = "" }) {
+function ActiviteLigne({ h }) {
+  const tone = h.transmise ? "info" : h.res.complet ? "success" : "warning";
+  const Icon = h.transmise ? Send : h.res.complet ? CheckCircle2 : Clock;
+  const label = h.transmise ? "Transmise" : h.res.complet ? "Complète" : "En cours";
+
   return (
-    <article className={`ev-stat ${tone}`}>
-      <span className="ev-stat-label">
-        {Icon && <Icon size={15} />}
-        {label}
-      </span>
-      <strong>
-        {value}
-        {suffix && <small> {suffix}</small>}
-      </strong>
-    </article>
+    <div className="spat-activity-item">
+      <div className={`spat-activity-icon ${tone === "info" ? "" : `spat-icon-${tone}`}`}>
+        <Icon size={19} />
+      </div>
+      <div className="spat-activity-body">
+        <strong>{nomSoumissionnaire(h.offre)}</strong>
+        <small>
+          {h.g.appel?.reference || `#${h.g.id}`} · {formatScore(h.res.score)} / 20 ·{" "}
+          {h.quand ? formatDate(h.quand, h.datePrecise) : "—"}
+        </small>
+      </div>
+      <span className={`spat-badge spat-badge-${tone}`}>{label}</span>
+    </div>
   );
 }
 
-/* ---------- Carte d'un appel d'offres (liste) ---------- */
+/* ---------- Carte d'un appel d'offres ---------- */
 function AppelCard({ g, photos, classement, transmis, onZoom, onSelect }) {
   const appel = g.appel || {};
   const info = appelStatutInfo(appel);
@@ -1654,12 +1873,7 @@ function AppelCard({ g, photos, classement, transmis, onZoom, onSelect }) {
           {photos.length > 0 ? (
             <div className={`ev-gallery g${Math.min(photos.length, 4)}`}>
               {photos.slice(0, 4).map((p, i) => (
-                <button
-                  type="button"
-                  key={p.idPhoto ?? i}
-                  onClick={() => onZoom(photoUrl(p))}
-                  aria-label="Agrandir la photo"
-                >
+                <button type="button" key={p.idPhoto ?? i} onClick={() => onZoom(photoUrl(p))} aria-label="Agrandir la photo">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photoUrl(p)} alt={p.nomFichier || "Photo de l'appel d'offres"} loading="lazy" />
                 </button>
@@ -1676,51 +1890,29 @@ function AppelCard({ g, photos, classement, transmis, onZoom, onSelect }) {
         <div className="ev-appel-info">
           <div className="ev-appel-line">
             <span className="ev-ref">{appel.reference || "—"}</span>
-            <span className={`ev-chip ${info.tone}`}>{info.label}</span>
-            {transmis && <span className="ev-chip done">Transmis</span>}
+            <span className={`spat-badge spat-badge-${info.tone}`}>{info.label}</span>
+            {transmis && <span className="spat-badge spat-badge-info">Transmis</span>}
+            {classement?.pret && !transmis && <span className="spat-badge spat-badge-success">Classement prêt</span>}
           </div>
           <h3>{appel.objet || "Appel d'offres"}</h3>
           {appel.description && <p className="ev-appel-desc">{appel.description}</p>}
 
           <div className="ev-appel-meta">
-            <span>
-              <MapPin size={14} />
-              {appel.lieuExecution || "Lieu non précisé"}
-            </span>
-            <span>
-              <CalendarDays size={14} />
-              Limite : {formatDate(appel.dateLimiteDepot)}
-            </span>
+            <span><MapPin size={14} />{appel.lieuExecution || "Lieu non précisé"}</span>
+            <span><CalendarDays size={14} />Limite : {formatDate(appel.dateLimiteDepot)}</span>
           </div>
 
           <div className="ev-appel-counters">
-            <div>
-              <strong>{g.offres.length}</strong>
-              <span>offre(s) reçue(s)</span>
-            </div>
-            <div>
-              <strong>{nbEval}</strong>
-              <span>évaluée(s)</span>
-            </div>
-            <div>
-              <strong>{pct}%</strong>
-              <span>d'avancement</span>
-            </div>
+            <div><strong>{g.offres.length}</strong><span>offre(s) reçue(s)</span></div>
+            <div><strong>{nbEval}</strong><span>évaluée(s)</span></div>
+            <div><strong>{pct}%</strong><span>d'avancement</span></div>
           </div>
 
           <div className="ev-appel-line">
-            <button
-              type="button"
-              className="ev-btn ev-btn-primary ev-btn-sm"
-              onClick={onSelect}
-              disabled={g.offres.length === 0}
-            >
+            <button type="button" className="spat-button spat-button-primary spat-button-sm" onClick={onSelect} disabled={g.offres.length === 0}>
               {g.offres.length === 0 ? "Aucun dépôt" : "Sélectionner et évaluer"}
               {g.offres.length > 0 && <ChevronRight size={15} />}
             </button>
-            {classement?.pret && !transmis && (
-              <span className="ev-chip progress">Classement prêt</span>
-            )}
           </div>
         </div>
       </div>
@@ -1761,8 +1953,8 @@ function RankingPanel({
   }
 
   return (
-    <section className="ev-card ev-list-card">
-      <div className="ev-card-head ev-pad">
+    <section className="spat-panel">
+      <div className="spat-panel-heading spat-panel-heading-wrap">
         <div>
           <h3>Classement — {ref}</h3>
           <p>
@@ -1770,40 +1962,28 @@ function RankingPanel({
             indépendant de ceux des autres appels d'offres.
           </p>
         </div>
-        <span className={`ev-chip ${transmisOk || pret ? "done" : "progress"}`}>
+        <span className={`spat-badge spat-badge-${transmisOk ? "info" : pret ? "success" : "warning"}`}>
           {transmisOk ? "Transmis" : pret ? "Évaluation terminée" : "En cours d'évaluation"}
         </span>
       </div>
 
       {classes.length === 0 && partiels.length === 0 ? (
-        <div className="ev-empty">
-          <Trophy size={34} />
-          <h3>Aucune offre notée</h3>
+        <div className="spat-empty">
+          <Trophy size={30} />
+          <strong>Aucune offre notée</strong>
           <p>Évaluez les soumissionnaires de cet appel d'offres pour générer le classement.</p>
         </div>
       ) : (
         <>
           {classes.length > 0 && (
             <div className="ev-select-bar">
-              <span>
-                <strong>{nb}</strong> / {classes.length} sélectionnée(s)
-              </span>
+              <span><strong>{nb}</strong> / {classes.length} sélectionnée(s)</span>
               {!transmisOk && (
                 <div>
-                  <button
-                    type="button"
-                    className="ev-link-btn"
-                    onClick={() => onSelectAll(g.id, idsClasses)}
-                    disabled={toutCoche}
-                  >
+                  <button type="button" className="ev-link-btn" onClick={() => onSelectAll(g.id, idsClasses)} disabled={toutCoche}>
                     Tout sélectionner
                   </button>
-                  <button
-                    type="button"
-                    className="ev-link-btn"
-                    onClick={() => onClear(g.id)}
-                    disabled={nb === 0}
-                  >
+                  <button type="button" className="ev-link-btn" onClick={() => onClear(g.id)} disabled={nb === 0}>
                     Tout désélectionner
                   </button>
                 </div>
@@ -1816,10 +1996,7 @@ function RankingPanel({
               const id = getIdOffre(o);
               const coche = choisis.includes(id);
               return (
-                <li
-                  key={id}
-                  className={`${rang === 1 ? "first" : ""} ${coche ? "selected" : ""}`}
-                >
+                <li key={id} className={`${rang === 1 ? "first" : ""} ${coche ? "selected" : ""}`}>
                   <button
                     type="button"
                     className={`ev-check ${coche ? "on" : ""}`}
@@ -1838,20 +2015,14 @@ function RankingPanel({
                       {nomSoumissionnaire(o)}
                     </strong>
                     <small>{typeLabel(o)} · déposée le {formatDate(o.dateDepot)}</small>
-                    <span className="ev-chip done">Évaluation complète</span>
+                    <span className="spat-badge spat-badge-success">Évaluation complète</span>
                   </div>
                   <div className="ev-rank-score">
                     <strong>{formatScore(res.score)}</strong>
                     <span>/ 20</span>
                   </div>
-                  <button
-                    type="button"
-                    className="ev-btn ev-btn-soft"
-                    onClick={() => onOpen(o)}
-                    disabled={detailLoading}
-                  >
-                    Ouvrir
-                    <ChevronRight size={15} />
+                  <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={() => onOpen(o)} disabled={detailLoading}>
+                    Ouvrir <ChevronRight size={15} />
                   </button>
                 </li>
               );
@@ -1864,30 +2035,20 @@ function RankingPanel({
                 <div className="ev-rank-info">
                   <strong>{nomSoumissionnaire(o)}</strong>
                   <small>Non classé : évaluation incomplète</small>
-                  <span className="ev-chip progress">
-                    Partielle {res.nombreNotes}/{res.totalCriteres}
-                  </span>
+                  <span className="spat-badge spat-badge-info">Partielle {res.nombreNotes}/{res.totalCriteres}</span>
                 </div>
                 <div className="ev-rank-score">
                   <strong>{formatScore(res.score)}</strong>
                   <span>/ 20</span>
                 </div>
-                <button
-                  type="button"
-                  className="ev-btn ev-btn-soft"
-                  onClick={() => onOpen(o)}
-                  disabled={detailLoading}
-                >
-                  Ouvrir
-                  <ChevronRight size={15} />
+                <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={() => onOpen(o)} disabled={detailLoading}>
+                  Ouvrir <ChevronRight size={15} />
                 </button>
               </li>
             ))}
           </ol>
 
-          {nonNotees > 0 && (
-            <p className="ev-empty-inline ev-m">{nonNotees} offre(s) pas encore notée(s).</p>
-          )}
+          {nonNotees > 0 && <p className="ev-empty-inline ev-m">{nonNotees} offre(s) pas encore notée(s).</p>}
         </>
       )}
 
@@ -1898,25 +2059,16 @@ function RankingPanel({
         </div>
         <button
           type="button"
-          className="ev-btn ev-btn-primary"
+          className="spat-button spat-button-primary"
           onClick={() => onTransmit(g)}
           disabled={nb === 0 || transmisOk || enCours}
         >
           {enCours ? (
-            <>
-              <RefreshCw size={16} className="ev-spin" />
-              Transmission…
-            </>
+            <><RefreshCw size={16} className="spat-spin" /> Transmission…</>
           ) : transmisOk ? (
-            <>
-              <Lock size={16} />
-              Transmis
-            </>
+            <><Lock size={16} /> Transmis</>
           ) : (
-            <>
-              <Send size={16} />
-              Transmettre la sélection{nb > 0 ? ` (${nb})` : ""}
-            </>
+            <><Send size={16} /> Transmettre la sélection{nb > 0 ? ` (${nb})` : ""}</>
           )}
         </button>
       </div>
@@ -1932,19 +2084,15 @@ function Donut({ data, total, center, caption }) {
 
   return (
     <svg className="ev-donut" viewBox="0 0 140 140" role="img" aria-label="Répartition des offres par statut">
-      <circle cx="70" cy="70" r={R} fill="none" stroke="#e8edf2" strokeWidth="16" />
+      <circle className="ev-donut-bg" cx="70" cy="70" r={R} fill="none" strokeWidth="16" />
       {total > 0 &&
         data.map((d) => {
           const len = (d.value / total) * C;
           const el = (
             <circle
               key={d.label}
-              cx="70"
-              cy="70"
-              r={R}
-              fill="none"
-              stroke={d.color}
-              strokeWidth="16"
+              cx="70" cy="70" r={R} fill="none"
+              stroke={d.color} strokeWidth="16"
               strokeDasharray={`${len} ${C - len}`}
               strokeDashoffset={-offset}
               transform="rotate(-90 70 70)"
@@ -1953,12 +2101,8 @@ function Donut({ data, total, center, caption }) {
           offset += len;
           return el;
         })}
-      <text x="70" y="68" textAnchor="middle" className="ev-donut-value">
-        {center}
-      </text>
-      <text x="70" y="86" textAnchor="middle" className="ev-donut-caption">
-        {caption}
-      </text>
+      <text x="70" y="68" textAnchor="middle" className="ev-donut-value">{center}</text>
+      <text x="70" y="86" textAnchor="middle" className="ev-donut-caption">{caption}</text>
     </svg>
   );
 }
@@ -1984,10 +2128,8 @@ function ColumnChart({ data, color }) {
         const y = padT + (H - padT - padB) * (1 - v / top);
         return (
           <g key={v}>
-            <line x1={padL} x2={W} y1={y} y2={y} stroke="#e3e9ef" />
-            <text x={padL - 6} y={y + 4} textAnchor="end" className="ev-axis">
-              {v}
-            </text>
+            <line className="ev-grid-line" x1={padL} x2={W} y1={y} y2={y} />
+            <text x={padL - 6} y={y + 4} textAnchor="end" className="ev-axis">{v}</text>
           </g>
         );
       })}
@@ -2010,9 +2152,7 @@ function ColumnChart({ data, color }) {
               <title>{`${d.label} : ${d.value} offre(s)`}</title>
             </rect>
             {i % 2 === 0 && (
-              <text x={x + bw * 0.32} y={H - 8} textAnchor="middle" className="ev-axis">
-                {d.label}
-              </text>
+              <text x={x + bw * 0.32} y={H - 8} textAnchor="middle" className="ev-axis">{d.label}</text>
             )}
           </g>
         );
@@ -2040,21 +2180,9 @@ function StackedBars({ rows }) {
 
           <div className="ev-stack-track">
             <div className="ev-stack-bar" style={{ width: `${(r.total / max) * 100}%` }}>
-              {r.c > 0 && (
-                <i style={{ flex: r.c, background: COLORS.done }} title={`Évaluées : ${r.c}`}>
-                  {r.c}
-                </i>
-              )}
-              {r.b > 0 && (
-                <i style={{ flex: r.b, background: COLORS.progress }} title={`En cours : ${r.b}`}>
-                  {r.b}
-                </i>
-              )}
-              {r.a > 0 && (
-                <i style={{ flex: r.a, background: COLORS.pending }} title={`À évaluer : ${r.a}`}>
-                  {r.a}
-                </i>
-              )}
+              {r.c > 0 && <i style={{ flex: r.c, background: COLORS.done }} title={`Évaluées : ${r.c}`}>{r.c}</i>}
+              {r.b > 0 && <i style={{ flex: r.b, background: COLORS.progress }} title={`En cours : ${r.b}`}>{r.b}</i>}
+              {r.a > 0 && <i style={{ flex: r.a, background: COLORS.pending }} title={`À évaluer : ${r.a}`}>{r.a}</i>}
             </div>
           </div>
 

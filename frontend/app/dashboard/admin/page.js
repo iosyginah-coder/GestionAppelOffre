@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LayoutDashboard, Users, Bell,
+  LayoutDashboard, Users, Bell, History,
   Search, Plus, Pencil, Trash2, LogOut, Menu, X, RefreshCw,
   ShieldCheck, CheckCircle2, AlertCircle, Save, Sun, Moon,
-  Settings, Check, KeyRound, BriefcaseBusiness, UserX
+  Settings, Check, KeyRound, BriefcaseBusiness, UserX,
+  Clock, XCircle, ChevronRight, UserPlus
 } from "lucide-react";
 
 import "../../css/admin.css";
@@ -23,15 +24,37 @@ const API = {
 };
 
 const MENUS = [
-  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "utilisateurs", label: "Utilisateurs", icon: Users },
+  {
+    id: "dashboard",
+    label: "Tableau de bord",
+    icon: LayoutDashboard,
+    description: "Vue d'ensemble de l'administration de la plateforme.",
+  },
+  {
+    id: "utilisateurs",
+    label: "Utilisateurs",
+    icon: Users,
+    description: "Créer, modifier et supprimer les comptes utilisateurs.",
+  },
+  {
+    id: "historique",
+    label: "Historique",
+    icon: History,
+    description: "Suivi de toutes les demandes de réinitialisation de mot de passe.",
+  },
 ];
 
 const ROLES = [
   "ADMINISTRATEUR",
   "RESPONSABLE_MARCHES",
   "EVALUATEUR",
-  "SOUMISSIONNAIRE",
+];
+
+const FILTRES_HISTORIQUE = [
+  { id: "TOUS", label: "Toutes" },
+  { id: "EN_ATTENTE", label: "En attente" },
+  { id: "TRAITEE", label: "Acceptées" },
+  { id: "REJETEE", label: "Refusées" },
 ];
 
 const UTILISATEUR_VIDE = {
@@ -105,8 +128,8 @@ function getId(item, type) {
   return item.id ?? item.idDemande ?? item.idDemandeReinitialisation;
 }
 
-function formatDate(value) {
-  if (!value) return "—";
+function toDate(value) {
+  if (!value) return null;
 
   let date;
   if (Array.isArray(value)) {
@@ -116,7 +139,12 @@ function formatDate(value) {
     date = new Date(value);
   }
 
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("fr-FR");
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatDate(value) {
+  const date = toDate(value);
+  return date ? date.toLocaleString("fr-FR") : "—";
 }
 
 function formatRole(role) {
@@ -126,7 +154,32 @@ function formatRole(role) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function Badge({ value }) {
+function statutDemande(demande) {
+  return String(demande?.statut || "").toUpperCase();
+}
+
+function dateTraitement(demande) {
+  return (
+    demande?.dateTraitement ??
+    demande?.dateTraitementDemande ??
+    demande?.dateReponse ??
+    demande?.dateMiseAJour ??
+    null
+  );
+}
+
+function libelleStatutDemande(statut) {
+  if (statut === "TRAITEE") return "ACCEPTÉE";
+  if (statut === "REJETEE") return "REFUSÉE";
+  if (statut === "EN_ATTENTE") return "EN ATTENTE";
+  return statut.replaceAll("_", " ") || "INCONNU";
+}
+
+function initiale(nom) {
+  return String(nom || "?").trim().charAt(0).toUpperCase() || "?";
+}
+
+function Badge({ value, label }) {
   const status = String(value || "INCONNU").toUpperCase();
   let color = "neutral";
 
@@ -136,14 +189,14 @@ function Badge({ value }) {
 
   return (
     <span className={`spat-badge spat-badge-${color}`}>
-      {status.replaceAll("_", " ")}
+      {label || status.replaceAll("_", " ")}
     </span>
   );
 }
 
-function StatCard({ icon: Icon, label, value, detail }) {
+function StatCard({ icon: Icon, label, value, detail, tone }) {
   return (
-    <article className="spat-stat-card">
+    <article className={`spat-stat-card ${tone ? `spat-tone-${tone}` : ""}`}>
       <div className="spat-stat-icon"><Icon size={22} /></div>
       <span className="spat-stat-label">{label}</span>
       <strong className="spat-stat-value">{value}</strong>
@@ -166,7 +219,7 @@ export default function AdminPage() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const [utilisateurs, setUtilisateurs] = useState([]);
-  const [demandes, setDemandes] = useState([]);
+  const [toutesDemandes, setToutesDemandes] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -174,6 +227,8 @@ export default function AdminPage() {
   const [deconnexion, setDeconnexion] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [searchHistorique, setSearchHistorique] = useState("");
+  const [filtreHistorique, setFiltreHistorique] = useState("TOUS");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -217,16 +272,14 @@ export default function AdminPage() {
     setUtilisateurs(getList(data));
   }, []);
 
+  // Charge TOUTES les demandes (en attente, acceptées, refusées)
+  // pour alimenter les notifications et l'historique.
   const chargerDemandes = useCallback(async () => {
     try {
       const data = await apiRequest(API.demandes);
-      setDemandes(
-        getList(data).filter(
-          (item) => String(item.statut || "").toUpperCase() === "EN_ATTENTE"
-        )
-      );
+      setToutesDemandes(getList(data));
     } catch (err) {
-      console.error("Chargement des notifications :", err);
+      console.error("Chargement des demandes :", err);
     }
   }, []);
 
@@ -471,6 +524,64 @@ export default function AdminPage() {
     }
   };
 
+  const allerVers = (menuId) => {
+    setActiveMenu(menuId);
+    setSearch("");
+    setSearchHistorique("");
+    setError("");
+    setSuccess("");
+    setSidebarOpen(false);
+    setNotificationsOpen(false);
+  };
+
+  /* ---------- Données dérivées ---------- */
+
+  const demandes = useMemo(
+    () => toutesDemandes.filter((d) => statutDemande(d) === "EN_ATTENTE"),
+    [toutesDemandes]
+  );
+
+  const utilisateursParMatricule = useMemo(
+    () => new Map(utilisateurs.map((u) => [String(u.matricule), u])),
+    [utilisateurs]
+  );
+
+  const demandesTriees = useMemo(
+    () =>
+      [...toutesDemandes].sort(
+        (a, b) =>
+          (toDate(b.dateDemande)?.getTime() || 0) -
+          (toDate(a.dateDemande)?.getTime() || 0)
+      ),
+    [toutesDemandes]
+  );
+
+  const historiqueFiltre = useMemo(() => {
+    const q = searchHistorique.trim().toLowerCase();
+
+    return demandesTriees
+      .filter(
+        (d) => filtreHistorique === "TOUS" || statutDemande(d) === filtreHistorique
+      )
+      .filter((d) => {
+        if (!q) return true;
+        const user = utilisateursParMatricule.get(String(d.matricule));
+        return [
+          d.matricule,
+          user?.nomComplet,
+          user?.email,
+          libelleStatutDemande(statutDemande(d)),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(q);
+      });
+  }, [demandesTriees, filtreHistorique, searchHistorique, utilisateursParMatricule]);
+
+  const compterDemandes = (statut) =>
+    toutesDemandes.filter((d) => statutDemande(d) === statut).length;
+
   const utilisateursFiltres = useMemo(() => {
     const q = search.toLowerCase();
     return utilisateurs.filter((item) =>
@@ -484,6 +595,9 @@ export default function AdminPage() {
   const actifs = utilisateurs.filter((u) => u.statut === "ACTIF").length;
   const suspendus = utilisateurs.filter((u) => u.statut === "SUSPENDU").length;
   const evaluateurs = utilisateurs.filter((u) => u.role === "EVALUATEUR").length;
+
+  const nbAcceptees = compterDemandes("TRAITEE");
+  const nbRefusees = compterDemandes("REJETEE");
 
   if (sessionLoading) {
     return (
@@ -513,9 +627,12 @@ export default function AdminPage() {
         />
       )}
 
+      {/* ===================== SIDEBAR ===================== */}
       <aside className={`spat-sidebar ${sidebarOpen ? "spat-sidebar-open" : ""}`}>
         <div className="spat-brand">
-          <div className="spat-brand-logo">SPAT</div>
+          <div className="spat-brand-logo">
+            <img src="/spat.png" alt="Logo SPAT" />
+          </div>
           <div className="spat-brand-text">
             <strong>SPAT</strong>
             <span>Gestion des marchés</span>
@@ -540,16 +657,13 @@ export default function AdminPage() {
                 type="button"
                 key={menu.id}
                 className={`spat-nav-item ${activeMenu === menu.id ? "spat-nav-active" : ""}`}
-                onClick={() => {
-                  setActiveMenu(menu.id);
-                  setSearch("");
-                  setError("");
-                  setSuccess("");
-                  setSidebarOpen(false);
-                }}
+                onClick={() => allerVers(menu.id)}
               >
                 <Icon size={19} />
                 <span>{menu.label}</span>
+                {menu.id === "historique" && demandes.length > 0 && (
+                  <span className="spat-nav-badge">{demandes.length}</span>
+                )}
               </button>
             );
           })}
@@ -566,6 +680,7 @@ export default function AdminPage() {
         </div>
       </aside>
 
+      {/* ===================== PRINCIPAL ===================== */}
       <main className="spat-main">
         <header className="spat-navbar">
           <div className="spat-navbar-left">
@@ -603,7 +718,7 @@ export default function AdminPage() {
                 <div className="spat-notification-panel">
                   <div className="spat-notification-heading">
                     <strong>Demandes en attente ({demandes.length})</strong>
-                    <button type="button" onClick={chargerDemandes}>
+                    <button type="button" onClick={chargerDemandes} aria-label="Actualiser">
                       <RefreshCw size={16} />
                     </button>
                   </div>
@@ -614,40 +729,50 @@ export default function AdminPage() {
                       <p>Aucune demande en attente.</p>
                     </div>
                   ) : (
-                    demandes.map((demande, index) => {
-                      const id = getId(demande, "demande");
-                      return (
-                        <div className="spat-notification-item" key={id ?? index}>
-                          <div className="spat-notification-icon">
-                            <KeyRound size={18} />
-                          </div>
-                          <div className="spat-notification-body">
-                            <strong>Réinitialisation du mot de passe</strong>
-                            <p>Matricule : {demande.matricule || "—"}</p>
-                            <small>{formatDate(demande.dateDemande)}</small>
-                            <div className="spat-notification-actions">
-                              <button
-                                type="button"
-                                className="spat-mini-accept"
-                                disabled={processingId === id}
-                                onClick={() => traiterDemande(demande, "TRAITEE")}
-                              >
-                                <Check size={14} /> Accepter
-                              </button>
-                              <button
-                                type="button"
-                                className="spat-mini-reject"
-                                disabled={processingId === id}
-                                onClick={() => traiterDemande(demande, "REJETEE")}
-                              >
-                                <X size={14} /> Refuser
-                              </button>
+                    <div className="spat-notification-list">
+                      {demandes.map((demande, index) => {
+                        const id = getId(demande, "demande");
+                        return (
+                          <div className="spat-notification-item" key={id ?? index}>
+                            <div className="spat-notification-icon">
+                              <KeyRound size={18} />
+                            </div>
+                            <div className="spat-notification-body">
+                              <strong>Réinitialisation du mot de passe</strong>
+                              <p>Matricule : {demande.matricule || "—"}</p>
+                              <small>{formatDate(demande.dateDemande)}</small>
+                              <div className="spat-notification-actions">
+                                <button
+                                  type="button"
+                                  className="spat-mini-accept"
+                                  disabled={processingId === id}
+                                  onClick={() => traiterDemande(demande, "TRAITEE")}
+                                >
+                                  <Check size={14} /> Accepter
+                                </button>
+                                <button
+                                  type="button"
+                                  className="spat-mini-reject"
+                                  disabled={processingId === id}
+                                  onClick={() => traiterDemande(demande, "REJETEE")}
+                                >
+                                  <X size={14} /> Refuser
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })
+                        );
+                      })}
+                    </div>
                   )}
+
+                  <button
+                    type="button"
+                    className="spat-notification-footer"
+                    onClick={() => allerVers("historique")}
+                  >
+                    Voir tout l'historique
+                  </button>
                 </div>
               )}
             </div>
@@ -669,7 +794,7 @@ export default function AdminPage() {
                 <div className="spat-settings-menu">
                   <div className="spat-settings-title">
                     <div className="spat-avatar">
-                      {(admin.nomComplet || "A").charAt(0).toUpperCase()}
+                      {initiale(admin.nomComplet)}
                     </div>
                     <div>
                       <strong>{admin.nomComplet}</strong>
@@ -681,20 +806,17 @@ export default function AdminPage() {
 
                   <button
                     type="button"
-                    className="spat-settings-item"
-                    onClick={() => setDarkMode(false)}
+                    className="spat-settings-item spat-theme-toggle"
+                    role="switch"
+                    aria-checked={darkMode}
+                    aria-label="Activer ou désactiver le mode sombre"
+                    onClick={() => setDarkMode((value) => !value)}
                   >
-                    <Sun size={18} /><span>Mode clair</span>
-                    {!darkMode && <Check size={16} />}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="spat-settings-item"
-                    onClick={() => setDarkMode(true)}
-                  >
-                    <Moon size={18} /><span>Mode sombre</span>
-                    {darkMode && <Check size={16} />}
+                    {darkMode ? <Moon size={18} /> : <Sun size={18} />}
+                    <span>Mode sombre</span>
+                    <span className={`spat-switch ${darkMode ? "spat-switch-on" : ""}`}>
+                      <span className="spat-switch-thumb" />
+                    </span>
                   </button>
 
                   <div className="spat-settings-divider" />
@@ -716,7 +838,7 @@ export default function AdminPage() {
 
             <div className="spat-profile">
               <div className="spat-avatar">
-                {(admin.nomComplet || "A").charAt(0).toUpperCase()}
+                {initiale(admin.nomComplet)}
               </div>
               <div className="spat-profile-info">
                 <strong>{admin.nomComplet}</strong>
@@ -746,7 +868,7 @@ export default function AdminPage() {
           <div className="spat-page-toolbar">
             <div>
               <h2>{currentMenu?.label || "Tableau de bord"}</h2>
-              <p>Administration de la plateforme de gestion des appels d'offres et des marchés.</p>
+              <p>{currentMenu?.description}</p>
             </div>
             <button type="button" className="spat-button spat-button-secondary" onClick={actualiser} disabled={loading}>
               <RefreshCw size={16} className={loading ? "spat-spin" : ""} />
@@ -760,6 +882,7 @@ export default function AdminPage() {
             </div>
           )}
 
+          {/* ===================== TABLEAU DE BORD ===================== */}
           {!loading && activeMenu === "dashboard" && (
             <>
               <div className="spat-welcome">
@@ -773,9 +896,9 @@ export default function AdminPage() {
 
               <div className="spat-stats-grid">
                 <StatCard icon={Users} label="Utilisateurs" value={utilisateurs.length} detail="Comptes enregistrés" />
-                <StatCard icon={CheckCircle2} label="Utilisateurs actifs" value={actifs} detail="Comptes actifs" />
-                <StatCard icon={UserX} label="Utilisateurs suspendus" value={suspendus} detail="Comptes suspendus" />
-                <StatCard icon={KeyRound} label="Demandes en attente" value={demandes.length} detail="Réinitialisations de mot de passe" />
+                <StatCard icon={CheckCircle2} tone="success" label="Utilisateurs actifs" value={actifs} detail="Comptes actifs" />
+                <StatCard icon={UserX} tone="danger" label="Utilisateurs suspendus" value={suspendus} detail="Comptes suspendus" />
+                <StatCard icon={KeyRound} tone="warning" label="Demandes en attente" value={demandes.length} detail="Réinitialisations de mot de passe" />
               </div>
 
               <div className="spat-dashboard-bottom">
@@ -788,7 +911,12 @@ export default function AdminPage() {
                   </div>
                   <div className="spat-quick-actions">
                     <button type="button" onClick={() => { setActiveMenu("utilisateurs"); ouvrirCreation(); }}>
-                      <Users size={22} /><span>Créer un utilisateur</span>
+                      <UserPlus size={22} /><span>Créer un utilisateur</span>
+                      <ChevronRight size={18} />
+                    </button>
+                    <button type="button" onClick={() => allerVers("historique")}>
+                      <History size={22} /><span>Consulter l'historique</span>
+                      <ChevronRight size={18} />
                     </button>
                   </div>
                 </section>
@@ -797,7 +925,7 @@ export default function AdminPage() {
                   <div className="spat-panel-heading">
                     <div>
                       <h3>Vue d'ensemble</h3>
-                      <p>État des comptes.</p>
+                      <p>État des comptes et des demandes.</p>
                     </div>
                   </div>
                   <div className="spat-overview-row">
@@ -814,9 +942,58 @@ export default function AdminPage() {
                   </div>
                 </section>
               </div>
+
+              <section className="spat-panel">
+                <div className="spat-panel-heading">
+                  <div>
+                    <h3>Activité récente</h3>
+                    <p>Les 5 dernières demandes de réinitialisation.</p>
+                  </div>
+                  <button type="button" className="spat-link-button" onClick={() => allerVers("historique")}>
+                    Tout voir <ChevronRight size={16} />
+                  </button>
+                </div>
+
+                {demandesTriees.length === 0 ? (
+                  <div className="spat-empty">
+                    <History size={28} />
+                    <strong>Aucune activité pour le moment</strong>
+                    <p>Les demandes de réinitialisation apparaîtront ici.</p>
+                  </div>
+                ) : (
+                  <div className="spat-activity-list">
+                    {demandesTriees.slice(0, 5).map((demande, index) => {
+                      const statut = statutDemande(demande);
+                      const user = utilisateursParMatricule.get(String(demande.matricule));
+                      const tone =
+                        statut === "TRAITEE" ? "success" : statut === "REJETEE" ? "danger" : "warning";
+                      const Icon =
+                        statut === "TRAITEE" ? CheckCircle2 : statut === "REJETEE" ? XCircle : Clock;
+
+                      return (
+                        <div className="spat-activity-item" key={getId(demande, "demande") ?? index}>
+                          <div className={`spat-activity-icon spat-icon-${tone}`}>
+                            <Icon size={19} />
+                          </div>
+                          <div className="spat-activity-body">
+                            <strong>
+                              {user?.nomComplet || `Matricule ${demande.matricule || "—"}`}
+                            </strong>
+                            <small>
+                              Réinitialisation du mot de passe · {formatDate(demande.dateDemande)}
+                            </small>
+                          </div>
+                          <Badge value={statut} label={libelleStatutDemande(statut)} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             </>
           )}
 
+          {/* ===================== UTILISATEURS ===================== */}
           {!loading && activeMenu === "utilisateurs" && (
             <section className="spat-panel">
               <div className="spat-panel-heading spat-panel-heading-wrap">
@@ -841,7 +1018,7 @@ export default function AdminPage() {
                 <table className="spat-table">
                   <thead>
                     <tr>
-                      <th>Matricule</th><th>Nom complet</th><th>E-mail</th>
+                      <th>Matricule</th><th>Utilisateur</th>
                       <th>Rôle</th><th>Département</th><th>Statut</th><th>Actions</th>
                     </tr>
                   </thead>
@@ -850,10 +1027,17 @@ export default function AdminPage() {
                       const id = getId(user, "utilisateur");
                       return (
                         <tr key={id ?? index}>
-                          <td>{user.matricule || "—"}</td>
-                          <td className="spat-name-cell">{user.nomComplet || "—"}</td>
-                          <td>{user.email || "—"}</td>
-                          <td>{formatRole(user.role)}</td>
+                          <td className="spat-mono">{user.matricule || "—"}</td>
+                          <td>
+                            <div className="spat-user-cell">
+                              <div className="spat-user-avatar">{initiale(user.nomComplet)}</div>
+                              <div>
+                                <strong>{user.nomComplet || "—"}</strong>
+                                <small>{user.email || "—"}</small>
+                              </div>
+                            </div>
+                          </td>
+                          <td><span className="spat-role-chip">{formatRole(user.role)}</span></td>
                           <td>{user.departement || "—"}</td>
                           <td><Badge value={user.statut} /></td>
                           <td>
@@ -870,16 +1054,161 @@ export default function AdminPage() {
                       );
                     })}
                     {utilisateursFiltres.length === 0 && (
-                      <tr><td colSpan="7"><div className="spat-empty"><Users size={30} /><strong>Aucun utilisateur trouvé</strong><p>Ajoute un utilisateur ou modifie ta recherche.</p></div></td></tr>
+                      <tr><td colSpan="6"><div className="spat-empty"><Users size={30} /><strong>Aucun utilisateur trouvé</strong><p>Ajoute un utilisateur ou modifie ta recherche.</p></div></td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
             </section>
           )}
+
+          {/* ===================== HISTORIQUE ===================== */}
+          {!loading && activeMenu === "historique" && (
+            <>
+              <div className="spat-stats-grid">
+                <StatCard icon={History} label="Total des demandes" value={toutesDemandes.length} detail="Depuis le début" />
+                <StatCard icon={Clock} tone="warning" label="En attente" value={demandes.length} detail="À traiter" />
+                <StatCard icon={CheckCircle2} tone="success" label="Acceptées" value={nbAcceptees} detail="Mot de passe temporaire envoyé" />
+                <StatCard icon={XCircle} tone="danger" label="Refusées" value={nbRefusees} detail="Demandes rejetées" />
+              </div>
+
+              <section className="spat-panel">
+                <div className="spat-panel-heading spat-panel-heading-wrap">
+                  <div>
+                    <h3>Historique des demandes</h3>
+                    <p>Réinitialisations de mot de passe, de la plus récente à la plus ancienne.</p>
+                  </div>
+                </div>
+
+                <div className="spat-table-tools">
+                  <div className="spat-filter-tabs" role="tablist" aria-label="Filtrer par statut">
+                    {FILTRES_HISTORIQUE.map((filtre) => {
+                      const nombre =
+                        filtre.id === "TOUS"
+                          ? toutesDemandes.length
+                          : compterDemandes(filtre.id);
+                      return (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={filtreHistorique === filtre.id}
+                          key={filtre.id}
+                          className={`spat-filter-tab ${filtreHistorique === filtre.id ? "spat-filter-active" : ""}`}
+                          onClick={() => setFiltreHistorique(filtre.id)}
+                        >
+                          {filtre.label}
+                          <span className="spat-filter-count">{nombre}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="spat-search">
+                    <Search size={18} />
+                    <input
+                      value={searchHistorique}
+                      onChange={(e) => setSearchHistorique(e.target.value)}
+                      placeholder="Matricule, nom, e-mail..."
+                    />
+                  </div>
+                </div>
+
+                <div className="spat-table-wrapper">
+                  <table className="spat-table">
+                    <thead>
+                      <tr>
+                        <th>Matricule</th>
+                        <th>Utilisateur</th>
+                        <th>Type</th>
+                        <th>Date de la demande</th>
+                        <th>Date de traitement</th>
+                        <th>Statut</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {historiqueFiltre.map((demande, index) => {
+                        const id = getId(demande, "demande");
+                        const statut = statutDemande(demande);
+                        const user = utilisateursParMatricule.get(String(demande.matricule));
+                        const traitee = dateTraitement(demande);
+
+                        return (
+                          <tr key={id ?? index}>
+                            <td className="spat-mono">{demande.matricule || "—"}</td>
+                            <td>
+                              {user ? (
+                                <div className="spat-user-cell">
+                                  <div className="spat-user-avatar">{initiale(user.nomComplet)}</div>
+                                  <div>
+                                    <strong>{user.nomComplet}</strong>
+                                    <small>{user.email || "—"}</small>
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="spat-muted-text">Utilisateur introuvable</span>
+                              )}
+                            </td>
+                            <td>
+                              <span className="spat-role-chip">Mot de passe oublié</span>
+                            </td>
+                            <td>{formatDate(demande.dateDemande)}</td>
+                            <td>
+                              {traitee ? formatDate(traitee) : <span className="spat-muted-text">—</span>}
+                            </td>
+                            <td><Badge value={statut} label={libelleStatutDemande(statut)} /></td>
+                            <td>
+                              {statut === "EN_ATTENTE" ? (
+                                <div className="spat-row-actions">
+                                  <button
+                                    type="button"
+                                    className="spat-mini-accept"
+                                    disabled={processingId === id}
+                                    onClick={() => traiterDemande(demande, "TRAITEE")}
+                                  >
+                                    <Check size={14} /> Accepter
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="spat-mini-reject"
+                                    disabled={processingId === id}
+                                    onClick={() => traiterDemande(demande, "REJETEE")}
+                                  >
+                                    <X size={14} /> Refuser
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="spat-muted-text">Traitée</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {historiqueFiltre.length === 0 && (
+                        <tr>
+                          <td colSpan="7">
+                            <div className="spat-empty">
+                              <History size={30} />
+                              <strong>Aucune demande trouvée</strong>
+                              <p>Modifie le filtre ou la recherche pour voir d'autres résultats.</p>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="spat-result-count" style={{ marginTop: 14 }}>
+                  {historiqueFiltre.length} demande(s) affichée(s) sur {toutesDemandes.length}
+                </p>
+              </section>
+            </>
+          )}
         </section>
       </main>
 
+      {/* ===================== MODALE UTILISATEUR ===================== */}
       {modalOpen && (
         <div className="spat-modal-overlay" onMouseDown={(e) => {
           if (e.target === e.currentTarget) fermerModal();
@@ -936,7 +1265,6 @@ export default function AdminPage() {
                   </label>
                 )}
               </div>
-              <p className="spat-form-help">Le mot de passe initial doit être généré et envoyé par le backend lors de la création du compte.</p>
               <div className="spat-modal-footer">
                 <button type="button" className="spat-button spat-button-secondary" onClick={fermerModal} disabled={saving}>Annuler</button>
                 <button type="submit" className="spat-button spat-button-primary" disabled={saving}>

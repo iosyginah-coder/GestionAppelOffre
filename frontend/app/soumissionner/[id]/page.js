@@ -1137,7 +1137,7 @@ function SoumissionnaireForm({ idAppelOffre }) {
                             <>
                               <div className="sp-field full">
                                 <label htmlFor="entreprise">
-                                  Nom de l'entreprise *
+                                  Nom de l'entreprise 
                                 </label>
                                 <input
                                   id="entreprise"
@@ -1150,7 +1150,7 @@ function SoumissionnaireForm({ idAppelOffre }) {
                               </div>
 
                               <div className="sp-field">
-                                <label htmlFor="nif">NIF *</label>
+                                <label htmlFor="nif">NIF </label>
                                 <input
                                   id="nif"
                                   name="nif"
@@ -1161,7 +1161,7 @@ function SoumissionnaireForm({ idAppelOffre }) {
                               </div>
 
                               <div className="sp-field">
-                                <label htmlFor="stat">STAT *</label>
+                                <label htmlFor="stat">STAT </label>
                                 <input
                                   id="stat"
                                   name="stat"
@@ -1176,7 +1176,7 @@ function SoumissionnaireForm({ idAppelOffre }) {
                           {type === "PRESTATAIRE" && (
                             <div className="sp-field full">
                               <label htmlFor="nomSoumissionnaire">
-                                Nom et prénom *
+                                Nom et prénom 
                               </label>
                               <input
                                 id="nomSoumissionnaire"
@@ -1192,8 +1192,8 @@ function SoumissionnaireForm({ idAppelOffre }) {
                           <div className="sp-field full">
                             <label htmlFor="adresse">
                               {type === "FOURNISSEUR"
-                                ? "Adresse de l'entreprise *"
-                                : "Adresse *"}
+                                ? "Adresse de l'entreprise "
+                                : "Adresse "}
                             </label>
                             <input
                               id="adresse"
@@ -1206,7 +1206,7 @@ function SoumissionnaireForm({ idAppelOffre }) {
                           </div>
 
                           <div className="sp-field">
-                            <label htmlFor="emailSoumissionnaire">Email *</label>
+                            <label htmlFor="emailSoumissionnaire">Email </label>
                             <div className="sp-input-icon">
                               <Mail size={18} />
                               <input
@@ -1250,7 +1250,7 @@ function SoumissionnaireForm({ idAppelOffre }) {
 
                           <div className="sp-grid">
                             <div className="sp-field">
-                              <span className="sp-label">CIN, recto *</span>
+                              <span className="sp-label">CIN, recto </span>
                               <ChampFichier
                                 id="cinRecto"
                                 fichier={cinRecto}
@@ -1263,7 +1263,7 @@ function SoumissionnaireForm({ idAppelOffre }) {
                             </div>
 
                             <div className="sp-field">
-                              <span className="sp-label">CIN, verso *</span>
+                              <span className="sp-label">CIN, verso </span>
                               <ChampFichier
                                 id="cinVerso"
                                 fichier={cinVerso}

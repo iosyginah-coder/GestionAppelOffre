@@ -1,24 +1,50 @@
-* {
+/* =====================================================
+   1. RÉINITIALISATION & VARIABLES
+   ===================================================== */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
 :root {
-  --spat-blue: #0b4da2;
-  --spat-dark: #082d5e;
-  --spat-light: #edf4ff;
-  --text-dark: #172b4d;
-  --text-muted: #75839a;
-  --border-color: #dce5f0;
+  --primary: #0b4f8a;
+  --primary-deep: #06213b;
+  --accent: #0284c7;
+  --accent-bg: #e0f2fe;
+  --ink: #0f172a;
+  --text: #334155;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --line-input: #cbd5e1;
+  --white: #ffffff;
+  --soft: #f1f7fc;
+  --danger: #dc2626;
+  --danger-bg: #fef2f2;
+  --warning: #d97706;
+  --warning-bg: #fef3c7;
+  --success: #16a34a;
+  --success-bg: #dcfce7;
+  --ring: rgba(2, 132, 199, 0.18);
+  --gradient: linear-gradient(100deg, #0e6bb0 0%, #06213b 100%);
+
+  /* Photo de fond : fichier placé dans le dossier public du projet */
+  --bg-photo: url("/Portbg.JPG");
+  /* Voile blanc sur la photo : 0 = photo nette, 1 = tout blanc */
+  --bg-veil: rgba(255, 255, 255, 0.28);
 }
 
 html,
 body {
-  min-height: 100%;
-  font-family: Arial, Helvetica, sans-serif;
-  background: #f3f6fb;
-  color: var(--text-dark);
+  height: 100%;
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ink);
+  background: var(--white);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button,
@@ -30,395 +56,329 @@ button {
   cursor: pointer;
 }
 
+/* =====================================================
+   2. PAGE PLEIN ÉCRAN + PHOTO + VAGUES
+   ===================================================== */
 .login-page {
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 35px;
-  background:
-    radial-gradient(circle at 10% 10%, #e1ecff 0, transparent 30%),
-    radial-gradient(circle at 90% 90%, #dceaff 0, transparent 28%),
-    #f5f7fb;
+  position: relative;
+  isolation: isolate;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  /* Photo du port à la place du fond blanc */
+  background-color: var(--white);
+  background-image:
+    linear-gradient(var(--bg-veil), var(--bg-veil)),
+    var(--bg-photo);
+  background-position: center, center;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
 }
 
+/* Vagues bleues dessinées en SVG */
+.login-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 560' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231d8fd8'/%3E%3Cstop offset='1' stop-color='%2306213b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='%23e8f2fb' fill-opacity='.4' d='M0 0H880C800 20 790 90 690 118C560 154 500 80 370 125C230 175 250 330 130 400C80 430 40 430 0 460Z'/%3E%3Cpath fill='url(%23g)' d='M0 0H790C720 10 700 70 610 88C490 112 440 45 310 85C170 130 200 270 100 330C60 355 30 355 0 370Z'/%3E%3Cpath fill='%2306213b' opacity='.55' d='M0 150C80 170 130 90 230 70C150 120 170 270 90 325C55 350 25 355 0 370Z'/%3E%3Cpath fill='%23e8f2fb' fill-opacity='.4' d='M1000 330C930 350 950 440 860 480C790 510 740 500 690 560H1000Z'/%3E%3Cpath fill='url(%23g)' d='M1000 420C960 435 960 495 900 520C860 537 830 535 800 560H1000Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+
+/* =====================================================
+   3. DISPOSITION
+   ===================================================== */
 .login-layout {
   width: 100%;
-  max-width: 1180px;
-  min-height: 690px;
+  max-width: 1360px;
+  height: 100%;
+  margin: 0 auto;
   display: grid;
-  grid-template-columns: 0.95fr 1.05fr;
-  overflow: hidden;
-  border-radius: 25px;
-  background: #fff;
-  box-shadow: 0 25px 70px rgba(19, 55, 103, 0.13);
+  grid-template-columns: 1.6fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
 }
 
-/* Panneau gauche */
-
+/* =====================================================
+   4. VOLET GAUCHE : PRÉSENTATION DE LA PLATEFORME
+   ===================================================== */
 .brand-panel {
-  position: relative;
   display: flex;
-  flex-direction: column;
   justify-content: center;
-  padding: 65px 55px;
-  overflow: hidden;
-  color: #fff;
-  background: linear-gradient(145deg, #0d58b5 0%, #07336d 65%, #06264f 100%);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px clamp(20px, 4vw, 56px);
 }
 
-.brand-panel::before,
-.brand-panel::after {
-  position: absolute;
-  content: "";
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.brand-panel::before {
-  width: 440px;
-  height: 440px;
-  right: -240px;
-  top: -160px;
-}
-
-.brand-panel::after {
-  width: 380px;
-  height: 380px;
-  left: -230px;
-  bottom: -210px;
-}
-
-.brand-content,
-.brand-footer {
-  position: relative;
-  z-index: 1;
+.brand-content {
+  width: 100%;
+  max-width: 660px;
+  margin: auto;
+  padding: clamp(40px, 10vh, 88px) clamp(36px, 5vw, 76px);
+  color: var(--white);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 500' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2306213b'/%3E%3Cstop offset='1' stop-color='%230e5f9e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23s)' d='M60 55C130 5 250 40 360 28C480 14 575 60 575 190C575 300 590 400 500 455C420 505 320 465 220 478C90 495 20 430 25 320C30 220 0 100 60 55Z'/%3E%3Cg fill='%230b3963'%3E%3Cellipse cx='315' cy='12' rx='38' ry='10'/%3E%3Cellipse cx='585' cy='365' rx='10' ry='24' transform='rotate(-20 585 365)'/%3E%3Ccircle cx='38' cy='470' r='10'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 
 .brand-symbol {
-  width: 68px;
-  height: 68px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin-bottom: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 19px;
-  background: rgba(255, 255, 255, 0.12);
+  display: none;
 }
 
 .brand-label {
-  margin-bottom: 20px;
-  color: #c9dcff;
+  display: inline-block;
+  margin-bottom: clamp(12px, 2.4vh, 22px);
+  padding: 6px 14px;
+  border: 1px solid rgba(186, 230, 253, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #bae6fd;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 2.2px;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
 }
 
 .brand-content h1 {
-  font-size: clamp(29px, 3vw, 39px);
-  line-height: 1.35;
-  font-weight: 750;
-  letter-spacing: -0.8px;
+  font-size: clamp(25px, 2.9vw, 40px);
+  line-height: 1.18;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .brand-divider {
-  width: 65px;
-  height: 4px;
-  margin: 29px 0 23px;
-  border-radius: 10px;
-  background: #8fc3ff;
+  width: 56px;
+  height: 3px;
+  margin: clamp(14px, 2.6vh, 24px) 0;
+  border-radius: 999px;
+  background: #38bdf8;
 }
 
 .company-name {
-  max-width: 350px;
-  color: #e0ebff;
-  font-size: 16px;
-  line-height: 1.8;
+  max-width: 440px;
+  color: #d6e8fa;
+  font-size: clamp(13.5px, 1.2vw, 16px);
+  line-height: 1.65;
 }
 
-.brand-footer {
-  position: absolute;
-  bottom: 30px;
-  left: 55px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #c7dcff;
-  font-size: 12px;
-}
-
-.footer-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #7ce3b0;
-  box-shadow: 0 0 10px rgba(124, 227, 176, 0.4);
-}
-
-/* Formulaire principal */
-
+/* =====================================================
+   5. VOLET DROIT : FORMULAIRE
+   ===================================================== */
 .form-panel {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 55px 60px 25px;
-  background: #fff;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px clamp(20px, 4vw, 60px);
 }
 
 .login-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 340px;
+  margin: auto;
+  padding: clamp(20px, 3.5vh, 36px) 28px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 50px rgba(6, 33, 59, 0.09);
 }
 
 .logo-container {
   display: flex;
   justify-content: center;
-  margin-bottom: 25px;
+  margin-bottom: 12px;
 }
 
 .spat-logo {
-  width: 108px;
-  height: 108px;
-  display: block;
+  width: clamp(48px, 7.5vh, 66px);
+  height: clamp(48px, 7.5vh, 66px);
   object-fit: contain;
-  padding: 7px;
-  border: 1px solid #e5edf8;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 8px 25px rgba(11, 77, 162, 0.12);
 }
 
 .form-heading {
-  margin-bottom: 30px;
+  margin-bottom: clamp(16px, 3vh, 28px);
   text-align: center;
 }
 
 .form-heading h2 {
-  margin-bottom: 9px;
-  color: #152b4c;
-  font-size: 29px;
-  font-weight: 750;
-  letter-spacing: -0.6px;
+  margin-bottom: 4px;
+  color: var(--primary-deep);
+  font-size: 22px;
+  font-weight: 700;
 }
 
 .form-heading p {
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 13px;
-  line-height: 1.7;
+  line-height: 1.5;
 }
 
+/* Champs soulignés */
 .input-group {
-  margin-bottom: 23px;
+  margin-bottom: clamp(14px, 2.4vh, 22px);
+  text-align: left;
 }
 
 .input-group label {
   display: block;
-  margin-bottom: 10px;
-  color: #273c5b;
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 .input-wrapper {
-  position: relative;
   display: flex;
   align-items: center;
-  min-height: 55px;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  background: #fbfcfe;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  min-height: 42px;
+  border-bottom: 1.5px solid var(--line-input);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .input-wrapper:focus-within {
-  border-color: var(--spat-blue);
-  background: #fff;
-  box-shadow: 0 0 0 4px rgba(11, 77, 162, 0.09);
+  border-color: var(--accent);
+  box-shadow: 0 1.5px 0 var(--accent);
 }
 
 .input-icon {
   flex-shrink: 0;
-  margin-left: 16px;
-  color: #8293ac;
+  color: var(--muted);
+}
+
+.input-wrapper:focus-within .input-icon {
+  color: var(--accent);
 }
 
 .input-wrapper input {
   width: 100%;
   min-width: 0;
-  height: 53px;
-  padding: 0 12px;
-  outline: none;
+  height: 40px;
+  padding: 0 10px;
   border: none;
+  outline: none;
   background: transparent;
-  color: #203653;
+  color: var(--ink);
   font-size: 14px;
 }
 
 .input-wrapper input::placeholder {
-  color: #a1adbd;
+  color: #94a3b8;
   font-size: 13px;
 }
 
 .input-counter {
   flex-shrink: 0;
-  margin-right: 13px;
-  color: #8795a9;
+  color: var(--muted);
   font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
-
-.input-group small {
-  display: block;
-  margin-top: 8px;
-  color: #8a97a9;
-  font-size: 11px;
-}
-
-/* Icône œil */
 
 .eye-button {
   flex-shrink: 0;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   display: flex;
   justify-content: center;
   align-items: center;
-  margin-right: 5px;
   border: none;
-  border-radius: 9px;
-  color: #71829a;
+  border-radius: 50%;
   background: transparent;
-  transition: color 0.2s ease, background 0.2s ease;
+  color: var(--muted);
 }
 
 .eye-button:hover {
-  color: var(--spat-blue);
-  background: #edf4ff;
-}
-
-.eye-button:focus-visible {
-  outline: 2px solid var(--spat-blue);
-  outline-offset: 1px;
+  color: var(--primary);
+  background: var(--soft);
 }
 
 .password-group {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
-
-/* Mot de passe oublié */
 
 .forgot-row {
   display: flex;
   justify-content: flex-end;
-  margin: 13px 0 25px;
+  margin: 8px 0 clamp(16px, 3vh, 26px);
 }
 
 .forgot-button {
-  padding: 3px 0;
   border: none;
-  color: var(--spat-blue);
   background: transparent;
+  color: var(--primary);
   font-size: 12px;
-  font-weight: 700;
 }
 
 .forgot-button:hover {
-  color: #07336d;
   text-decoration: underline;
 }
 
-/* Bouton connexion */
-
+/* =====================================================
+   6. BOUTON PRINCIPAL EN PILULE
+   ===================================================== */
 .login-button {
-  width: 100%;
-  min-height: 54px;
+  width: 70%;
+  min-height: 46px;
+  margin: 0 auto;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
   border: none;
-  border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(110deg, #0b58b9, #073b80);
-  box-shadow: 0 8px 18px rgba(11, 77, 162, 0.2);
+  border-radius: 999px;
+  background: var(--gradient);
+  color: var(--white);
   font-size: 14px;
   font-weight: 700;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 10px 22px rgba(11, 79, 138, 0.28);
+  transition: transform 0.18s ease, filter 0.18s ease;
 }
 
 .login-button:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 23px rgba(11, 77, 162, 0.28);
+  filter: brightness(1.15);
+  transform: translateY(-1.5px);
+}
+
+.login-button:focus-visible,
+.eye-button:focus-visible,
+.forgot-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .login-button:disabled {
   cursor: not-allowed;
-  opacity: 0.75;
+  opacity: 0.65;
+  box-shadow: none;
 }
 
 .loading-icon {
-  animation: spin 1s linear infinite;
+  animation: spin 0.9s linear infinite;
 }
 
 @keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
 
-/* Messages d'erreur */
-
+/* =====================================================
+   7. MESSAGES D'ALERTE
+   ===================================================== */
 .error-message {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 22px;
-  padding: 13px;
-  border: 1px solid #f2c9c9;
+  gap: 9px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
   border-radius: 10px;
-  color: #a12d2d;
-  background: #fff5f5;
+  background: var(--danger-bg);
+  color: #b91c1c;
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.45;
 }
 
 .error-message svg {
   flex-shrink: 0;
-  margin-top: 1px;
 }
 
-/* Sécurité et pied de page */
-
-.security-note {
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 25px;
-  color: #7e8ba0;
-  font-size: 10px;
-  line-height: 1.7;
-  text-align: center;
-}
-
-.security-note svg {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: #3a8c68;
-}
-
-.copyright {
-  margin-top: 35px;
-  color: #9aa5b5;
-  font-size: 10px;
-  line-height: 1.7;
-  text-align: center;
-}
-
-/* Fenêtre pop-up mot de passe oublié */
-
+/* =====================================================
+   8. MODALE MOT DE PASSE OUBLIÉ
+   ===================================================== */
 .popup-overlay {
   position: fixed;
   inset: 0;
@@ -427,313 +387,340 @@ button {
   justify-content: center;
   align-items: center;
   padding: 20px;
-  overflow-y: auto;
-  background: rgba(4, 24, 55, 0.72);
-  backdrop-filter: blur(7px);
-  animation: popupFadeIn 0.25s ease;
+  background: rgba(6, 33, 59, 0.65);
+  backdrop-filter: blur(5px);
+  animation: popupFadeIn 0.2s ease;
 }
 
 .forgot-popup {
   position: relative;
   width: 100%;
-  max-width: 455px;
-  margin: auto;
-  padding: 40px 35px 30px;
-  overflow: hidden;
-  border: 1px solid #e1eafa;
-  border-radius: 24px;
-  background: #fff;
-  box-shadow: 0 30px 90px rgba(0, 25, 65, 0.32);
-  animation: popupSlideIn 0.3s ease;
-}
-
-.forgot-popup::before {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 6px;
-  content: "";
-  background: linear-gradient(90deg, #0b4da2, #4da3ff);
+  max-width: 420px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 36px 28px 26px;
+  border-radius: 20px;
+  background: var(--white);
+  box-shadow: 0 28px 65px rgba(6, 33, 59, 0.35);
+  animation: popupSlideIn 0.25s ease;
 }
 
 .popup-close {
   position: absolute;
-  top: 17px;
-  right: 17px;
-  z-index: 2;
-  width: 38px;
-  height: 38px;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
   display: flex;
   justify-content: center;
   align-items: center;
-  border: 1px solid #e5ebf4;
-  border-radius: 12px;
-  color: #72819a;
-  background: #f7f9fc;
-  transition: background 0.2s, color 0.2s;
+  border: none;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--muted);
 }
 
-.popup-close:hover {
-  border-color: #c8dcfb;
-  color: #0b4da2;
-  background: #eaf2ff;
-  transform: rotate(90deg);
+.popup-close:hover:not(:disabled) {
+  background: var(--accent-bg);
+  color: var(--primary);
+}
+
+.popup-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.popup-icon,
+.success-icon,
+.warning-icon {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0 auto 14px;
+  border-radius: 50%;
 }
 
 .popup-icon {
-  width: 76px;
-  height: 76px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin: 0 auto 22px;
-  border: 1px solid #d7e7ff;
-  border-radius: 23px;
-  color: #0b4da2;
-  background: linear-gradient(145deg, #f1f6ff, #e0edff);
-  box-shadow: 0 8px 22px rgba(11, 77, 162, 0.09);
+  color: var(--primary);
+  background: var(--accent-bg);
+}
+
+.success-icon {
+  color: var(--success);
+  background: var(--success-bg);
+}
+
+.warning-icon {
+  color: var(--warning);
+  background: var(--warning-bg);
 }
 
 .forgot-popup h2 {
-  margin: 0 0 12px;
-  color: #152b4c;
-  font-size: 25px;
-  line-height: 1.4;
-  font-weight: 750;
+  margin-bottom: 8px;
+  font-size: 20px;
   text-align: center;
-  letter-spacing: -0.5px;
 }
 
 .popup-description {
   max-width: 340px;
-  margin: 0 auto 27px;
-  color: #75839a;
+  margin: 0 auto 18px;
+  color: var(--muted);
   font-size: 13px;
-  line-height: 1.9;
+  line-height: 1.6;
   text-align: center;
 }
 
-.forgot-popup .input-group {
-  margin-bottom: 22px;
-}
-
-.forgot-popup .input-group label {
-  margin-bottom: 11px;
-  color: #273c5b;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.forgot-popup .input-wrapper {
-  min-height: 57px;
-  border: 1px solid #dce5f0;
-  border-radius: 13px;
-  background: #f9fbfe;
-}
-
-.forgot-popup .input-wrapper:focus-within {
-  border-color: #0b4da2;
-  background: #fff;
-  box-shadow: 0 0 0 4px rgba(11, 77, 162, 0.09);
-}
-
-.forgot-popup .input-wrapper input {
-  height: 55px;
-  font-size: 14px;
-}
-
-.forgot-popup .popup-submit {
-  min-height: 55px;
-  border-radius: 13px;
-  font-size: 14px;
-}
-
-.forgot-popup .popup-submit:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 24px rgba(11, 77, 162, 0.24);
+.popup-submit {
+  width: 100%;
+  margin-top: 4px;
 }
 
 .popup-cancel {
   width: 100%;
-  min-height: 44px;
-  margin-top: 12px;
+  min-height: 40px;
+  margin-top: 8px;
   border: none;
-  border-radius: 10px;
-  color: #75839a;
+  border-radius: 999px;
   background: transparent;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
   font-weight: 700;
-  transition: 0.2s ease;
 }
 
-.popup-cancel:hover {
-  color: #0b4da2;
-  background: #f2f6fd;
+.popup-cancel:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--ink);
 }
 
 .popup-error {
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
-/* Confirmation de la demande */
-
 .popup-success {
-  padding-top: 10px;
   text-align: center;
 }
 
-.success-icon {
-  width: 76px;
-  height: 76px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin: 0 auto 22px;
-  border: 1px solid #c9eedc;
-  border-radius: 50%;
-  color: #16845b;
-  background: #eaf9f1;
-}
-
-.popup-success .popup-description {
-  margin-bottom: 25px;
-}
-
-/* Animations */
-
 @keyframes popupFadeIn {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes popupSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(18px) scale(0.97);
-  }
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+/* =====================================================
+   9. CHOIX DE RÉCUPÉRATION
+   ===================================================== */
+.recovery-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.recovery-method {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.recovery-method:hover,
+.recovery-method.active {
+  border-color: var(--accent);
+  color: var(--primary);
+}
+
+.recovery-method.active {
+  background: var(--accent-bg);
+}
+
+.recovery-method:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* =====================================================
+   10. RESPONSIVE & ACCESSIBILITÉ
+   ===================================================== */
+@media (max-height: 620px) {
+  .form-heading p,
+  .logo-container {
+    display: none;
   }
 }
 
-/* Responsive */
+@media (max-width: 860px) {
+  html,
+  body {
+    overflow: auto;
+  }
 
-@media (max-width: 900px) {
   .login-page {
-    padding: 20px;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
   }
 
   .login-layout {
-    max-width: 560px;
-    grid-template-columns: 1fr;
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
   }
 
   .brand-panel {
-    min-height: 260px;
-    padding: 35px;
+    overflow: visible;
+    padding: 16px 12px 0;
+    text-align: center;
   }
 
-  .brand-symbol {
-    width: 48px;
-    height: 48px;
-    margin-bottom: 20px;
+  .brand-content {
+    padding: 44px 34px;
   }
 
-  .brand-label {
-    margin-bottom: 12px;
-    font-size: 10px;
-  }
-
-  .brand-content h1 {
-    font-size: 28px;
-  }
-
-  .brand-divider {
-    margin: 17px 0 12px;
-  }
-
+  .brand-divider,
   .company-name {
-    font-size: 13px;
-  }
-
-  .brand-footer {
-    display: none;
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .form-panel {
-    padding: 40px 30px 25px;
+    overflow: visible;
+    padding: 20px 16px 32px;
   }
 }
 
 @media (max-width: 480px) {
-  .login-page {
-    padding: 10px;
-  }
-
-  .login-layout {
-    border-radius: 18px;
-  }
-
-  .brand-panel {
-    min-height: 235px;
-    padding: 28px 23px;
-  }
-
-  .brand-content h1 {
-    font-size: 25px;
-  }
-
-  .form-panel {
-    padding: 30px 20px 22px;
-  }
-
-  .spat-logo {
-    width: 90px;
-    height: 90px;
-  }
-
-  .form-heading h2 {
-    font-size: 25px;
-  }
-
-  .popup-overlay {
-    padding: 14px;
-  }
-
-  .forgot-popup {
-    max-width: 100%;
-    padding: 36px 22px 24px;
-    border-radius: 20px;
-  }
-
-  .popup-icon {
-    width: 65px;
-    height: 65px;
-    margin-bottom: 19px;
-    border-radius: 20px;
-  }
-
-  .forgot-popup h2 {
-    font-size: 22px;
-  }
-
-  .popup-description {
-    font-size: 12px;
-    line-height: 1.8;
+  .recovery-methods {
+    grid-template-columns: 1fr;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .popup-overlay,
-  .forgot-popup {
+  .forgot-popup,
+  .loading-icon,
+  .login-button {
     animation: none;
+    transition: none;
   }
+}
+
+/* =====================================================
+   11. TEXTE EN BAS À GAUCHE + FORMULAIRE BLEU
+   ===================================================== */
+@media (min-width: 861px) {
+  .brand-panel {
+    justify-content: flex-start;
+    padding: 20px 20px clamp(20px, 4vh, 40px) clamp(16px, 2.5vw, 36px);
+  }
+
+  .brand-content {
+    max-width: 640px;
+    margin: auto 0 0;
+  }
+}
+
+.brand-content {
+  filter: drop-shadow(0 22px 28px rgba(6, 33, 59, 0.28));
+}
+
+.brand-content h1 span {
+  display: block;
+  color: #38bdf8;
+}
+
+.brand-divider {
+  width: 72px;
+  height: 4px;
+  background: linear-gradient(90deg, #38bdf8, rgba(56, 189, 248, 0));
+}
+
+.login-card {
+  max-width: 370px;
+  border: 1px solid rgba(186, 230, 253, 0.22);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 90% 0%, rgba(56, 189, 248, 0.3), transparent 55%),
+    linear-gradient(160deg, #0f5f9e 0%, #0b3963 55%, #06213b 100%);
+  box-shadow: 0 28px 60px -12px rgba(6, 33, 59, 0.45);
+}
+
+.login-card .form-heading h2 {
+  color: var(--white);
+  font-size: 25px;
+}
+
+.login-card .form-heading p,
+.login-card .input-group label,
+.login-card .input-icon,
+.login-card .input-counter,
+.login-card .eye-button {
+  color: #bae6fd;
+}
+
+.login-card .input-wrapper {
+  border: 1.5px solid rgba(186, 230, 253, 0.3);
+  border-radius: 11px;
+  margin-top: 6px;
+  padding: 0 6px;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.login-card .input-wrapper:focus-within {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+}
+
+.login-card .input-wrapper input {
+  color: var(--white);
+}
+
+.login-card .input-wrapper input::placeholder {
+  color: #93bfe0;
+}
+
+.login-card input:-webkit-autofill {
+  -webkit-text-fill-color: var(--white);
+  transition: background-color 9999s;
+}
+
+.login-card .eye-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.login-card .forgot-button {
+  color: #bae6fd;
+}
+
+.login-card .login-button {
+  width: 100%;
+  background: var(--white);
+  color: #0b3963;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+}
+
+.login-card .login-button:focus-visible,
+.login-card .eye-button:focus-visible,
+.login-card .forgot-button:focus-visible {
+  outline-color: #38bdf8;
+}
+
+/* Logo lisible sur fond bleu */
+.login-card .spat-logo {
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--white);
 }

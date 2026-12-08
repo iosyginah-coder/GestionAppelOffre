@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -14,6 +15,7 @@ import {
   Send,
   KeyRound,
   CheckCircle2,
+  Mail,
 } from "lucide-react";
 
 const API_URL = (
@@ -56,14 +58,19 @@ function estDemandeEnAttente(data, message, status) {
 }
 
 export default function Home() {
+  // CONNEXION
   const [matricule, setMatricule] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [afficherMotDePasse, setAfficherMotDePasse] = useState(false);
   const [erreur, setErreur] = useState("");
   const [chargement, setChargement] = useState(false);
 
+  // POPUP MOT DE PASSE OUBLIE
   const [popupOuvert, setPopupOuvert] = useState(false);
-  const [matriculeOubli, setMatriculeOubli] = useState("");
+
+  const [typeRecherche, setTypeRecherche] = useState("MATRICULE");
+  const [identifiantOubli, setIdentifiantOubli] = useState("");
+
   const [erreurOubli, setErreurOubli] = useState("");
   const [envoiOubli, setEnvoiOubli] = useState(false);
   const [demandeEnvoyee, setDemandeEnvoyee] = useState(false);
@@ -84,7 +91,8 @@ export default function Home() {
   };
 
   const ouvrirPopup = () => {
-    setMatriculeOubli("");
+    setTypeRecherche("MATRICULE");
+    setIdentifiantOubli("");
     reinitialiserEtatOubli();
     setPopupOuvert(true);
   };
@@ -93,8 +101,16 @@ export default function Home() {
     if (envoiOubli) return;
 
     setPopupOuvert(false);
-    setMatriculeOubli("");
+    setIdentifiantOubli("");
     reinitialiserEtatOubli();
+  };
+
+  // CHANGEMENT DU MODE DE RECHERCHE
+  const changerTypeRecherche = (type) => {
+    setTypeRecherche(type);
+    setIdentifiantOubli("");
+    setErreurOubli("");
+    setMessageOubli("");
   };
 
   // CONNEXION
@@ -163,7 +179,6 @@ export default function Home() {
         );
       }
 
-      // La session utilise le cookie HTTP-only du backend.
       window.location.assign(destinations[role]);
     } catch (error) {
       console.error("Erreur de connexion :", error);
@@ -183,20 +198,40 @@ export default function Home() {
     }
   };
 
-  // DEMANDE DE MOT DE PASSE OUBLIÉ
+  // DEMANDE DE REINITIALISATION
   const handleDemandeOubli = async (e) => {
     e.preventDefault();
 
     setErreurOubli("");
     setMessageOubli("");
 
-    const matriculeVerifie = matriculeOubli.trim();
+    const identifiant = identifiantOubli.trim();
 
-    if (!/^[0-9]{7}$/.test(matriculeVerifie)) {
+    if (!identifiant) {
       setErreurOubli(
-        "Le matricule doit contenir exactement 7 chiffres."
+        typeRecherche === "MATRICULE"
+          ? "Veuillez saisir votre matricule."
+          : "Veuillez saisir votre adresse e-mail."
       );
       return;
+    }
+
+    if (typeRecherche === "MATRICULE") {
+      if (!/^[0-9]{7}$/.test(identifiant)) {
+        setErreurOubli(
+          "Le matricule doit contenir exactement 7 chiffres."
+        );
+        return;
+      }
+    } else {
+      const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+      if (!regexEmail.test(identifiant)) {
+        setErreurOubli(
+          "Veuillez saisir une adresse e-mail valide."
+        );
+        return;
+      }
     }
 
     setEnvoiOubli(true);
@@ -212,7 +247,11 @@ export default function Home() {
           },
           credentials: "include",
           body: JSON.stringify({
-            matricule: matriculeVerifie,
+            typeRecherche,
+            identifiant:
+              typeRecherche === "EMAIL"
+                ? identifiant.toLowerCase()
+                : identifiant,
           }),
         }
       );
@@ -220,54 +259,56 @@ export default function Home() {
       const data = await lireReponse(response);
       const message = obtenirMessage(data);
 
-      // DEMANDE DÉJÀ EN ATTENTE
+      // DEMANDE DEJA EN ATTENTE
       if (estDemandeEnAttente(data, message, response.status)) {
         setDemandeDejaEnAttente(true);
+
         setMessageOubli(
           message ||
-            "Une demande existe déjà pour ce matricule. Veuillez attendre son traitement par l'administrateur."
+            "Une demande de réinitialisation est déjà en attente. Veuillez patienter ou contacter l'administrateur."
         );
+
         setDemandeEnvoyee(true);
-        setMatriculeOubli("");
         return;
       }
 
-      // MATRICULE INEXISTANT OU INVALIDE
-      if (response.status === 400 || response.status === 404) {
+      // ERREUR DE VALIDATION OU COMPTE INTROUVABLE
+      if (
+        response.status === 400 ||
+        response.status === 404
+      ) {
         setErreurOubli(
           message ||
-            (response.status === 404
-              ? "Ce matricule n'existe pas. Vérifiez votre saisie."
-              : "Le matricule doit contenir exactement 7 chiffres.")
+            "Les informations saisies sont incorrectes. Vérifiez votre saisie."
         );
         return;
       }
 
-      // PROBLÈME D'AUTORISATION
-      if (response.status === 401 || response.status === 403) {
+      // AUTORISATION
+      if (
+        response.status === 401 ||
+        response.status === 403
+      ) {
         setErreurOubli(
           message ||
-            "Le service de demande n'est pas accessible. Contactez l'administrateur."
+            "Le service de récupération n'est pas accessible. Contactez l'administrateur."
         );
         return;
       }
 
-      /*
-       * Le backend doit renvoyer demandeEnregistree: true
-       * lorsqu'il a bien enregistré la demande, même si
-       * l'envoi de l'e-mail de notification a échoué.
-       */
+      // EMAIL NON ENVOYE MAIS DEMANDE ENREGISTREE
       if (
         data?.demandeEnregistree === true &&
-        (data?.emailEnvoye === false || !response.ok)
+        data?.emailEnvoye === false
       ) {
         setNotificationEmailEchouee(true);
+
         setMessageOubli(
           message ||
-            "Votre demande a été enregistrée, mais l'e-mail de notification n'a pas pu être envoyé."
+            "Votre demande a été enregistrée, mais l'e-mail n'a pas pu être envoyé. Veuillez contacter l'administrateur."
         );
+
         setDemandeEnvoyee(true);
-        setMatriculeOubli("");
         return;
       }
 
@@ -275,26 +316,18 @@ export default function Home() {
       if (!response.ok) {
         throw new Error(
           message ||
-            `Impossible d'envoyer la demande (HTTP ${response.status}). La demande n'a pas pu être confirmée.`
+            `Impossible de traiter votre demande (HTTP ${response.status}).`
         );
       }
 
-      // RÉPONSE POSITIVE
-      if (data?.emailEnvoye === false) {
-        setNotificationEmailEchouee(true);
-        setMessageOubli(
-          message ||
-            "Votre demande a été enregistrée, mais l'e-mail de notification n'a pas pu être envoyé."
-        );
-      } else {
-        setMessageOubli(
-          message ||
-            "Votre demande a été enregistrée. L'administrateur a été notifié."
-        );
-      }
+      // REPONSE POSITIVE
+      setMessageOubli(
+        message ||
+          "Si les informations correspondent à un compte, un lien de récupération sera envoyé à l'adresse e-mail enregistrée."
+      );
 
       setDemandeEnvoyee(true);
-      setMatriculeOubli("");
+
     } catch (error) {
       console.error(
         "Erreur de demande de réinitialisation :",
@@ -322,16 +355,16 @@ export default function Home() {
   return (
     <main className="login-page">
       <section className="login-layout">
+
         {/* PANNEAU GAUCHE */}
         <div className="brand-panel">
           <div className="brand-content">
+
             <div className="brand-symbol">
               <ShieldCheck size={35} strokeWidth={1.8} />
             </div>
 
-            <div className="brand-label">
-              PLATEFORME PROFESSIONNELLE
-            </div>
+           
 
             <h1>
               Gestion Appel d’offre
@@ -342,19 +375,16 @@ export default function Home() {
             <div className="brand-divider" />
 
             <p className="company-name">
-              Société du Port Autonome de Toamasina
+              Société du Port à Gestion Autonome de Toamasina
             </p>
-          </div>
 
-          <div className="brand-footer">
-            <span className="footer-dot" />
-            Espace de gestion sécurisé
           </div>
         </div>
 
-        {/* PANNEAU DE CONNEXION */}
+        {/* PANNEAU CONNEXION */}
         <div className="form-panel">
           <div className="login-card">
+
             <div className="logo-container">
               <img
                 src="/spat.png"
@@ -378,15 +408,13 @@ export default function Home() {
             )}
 
             <form onSubmit={handleConnexion}>
+
               {/* MATRICULE */}
               <div className="input-group">
                 <label htmlFor="matricule">Matricule</label>
 
                 <div className="input-wrapper">
-                  <UserRound
-                    className="input-icon"
-                    size={20}
-                  />
+                  <UserRound className="input-icon" size={20} />
 
                   <input
                     id="matricule"
@@ -397,9 +425,7 @@ export default function Home() {
                     value={matricule}
                     onChange={(e) => {
                       setMatricule(
-                        e.target.value
-                          .replace(/\D/g, "")
-                          .slice(0, 7)
+                        e.target.value.replace(/\D/g, "").slice(0, 7)
                       );
                       setErreur("");
                     }}
@@ -416,16 +442,11 @@ export default function Home() {
                 </label>
 
                 <div className="input-wrapper">
-                  <LockKeyhole
-                    className="input-icon"
-                    size={20}
-                  />
+                  <LockKeyhole className="input-icon" size={20} />
 
                   <input
                     id="motDePasse"
-                    type={
-                      afficherMotDePasse ? "text" : "password"
-                    }
+                    type={afficherMotDePasse ? "text" : "password"}
                     autoComplete="current-password"
                     placeholder="Saisissez votre mot de passe"
                     value={motDePasse}
@@ -462,7 +483,7 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* MOT DE PASSE OUBLIÉ */}
+              {/* MOT DE PASSE OUBLIE */}
               <div className="forgot-row">
                 <button
                   type="button"
@@ -494,19 +515,13 @@ export default function Home() {
                   </>
                 )}
               </button>
-            </form>
 
-            <div className="security-note">
-              <LockKeyhole size={15} />
-              <span>
-                Connexion sécurisée et réservée aux utilisateurs autorisés
-              </span>
-            </div>
+            </form>
           </div>
         </div>
       </section>
 
-      {/* POPUP MOT DE PASSE OUBLIÉ */}
+      {/* POPUP MOT DE PASSE OUBLIE */}
       {popupOuvert && (
         <div
           className="popup-overlay"
@@ -522,6 +537,7 @@ export default function Home() {
             aria-modal="true"
             aria-labelledby="forgot-title"
           >
+
             <button
               type="button"
               className="popup-close"
@@ -535,6 +551,7 @@ export default function Home() {
 
             {!demandeEnvoyee ? (
               <>
+
                 <div className="popup-icon">
                   <KeyRound size={29} />
                 </div>
@@ -544,13 +561,45 @@ export default function Home() {
                 </h2>
 
                 <p className="popup-description">
-                  Entrez votre matricule professionnel (7 chiffres)
-                  pour demander la réinitialisation de votre mot de
-                  passe. La demande sera enregistrée et
-                  l'administrateur sera notifié. Si elle est acceptée,
-                  un mot de passe temporaire vous sera envoyé par
-                  e-mail.
+                  Choisissez une méthode de récupération :
+                  votre matricule professionnel ou votre
+                  adresse e-mail enregistrée dans votre compte.
                 </p>
+
+                {/* CHOIX DE LA METHODE */}
+                <div className="recovery-methods">
+
+                  <button
+                    type="button"
+                    className={`recovery-method ${
+                      typeRecherche === "MATRICULE" ? "active" : ""
+                    }`}
+                    onClick={() =>
+                      changerTypeRecherche("MATRICULE")
+                    }
+                    disabled={envoiOubli}
+                    aria-pressed={typeRecherche === "MATRICULE"}
+                  >
+                    <UserRound size={18} />
+                    Matricule
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`recovery-method ${
+                      typeRecherche === "EMAIL" ? "active" : ""
+                    }`}
+                    onClick={() =>
+                      changerTypeRecherche("EMAIL")
+                    }
+                    disabled={envoiOubli}
+                    aria-pressed={typeRecherche === "EMAIL"}
+                  >
+                    <Mail size={18} />
+                    Adresse e-mail
+                  </button>
+
+                </div>
 
                 {erreurOubli && (
                   <div
@@ -563,44 +612,80 @@ export default function Home() {
                 )}
 
                 <form onSubmit={handleDemandeOubli}>
-                  <div className="input-group">
-                    <label htmlFor="matriculeOubli">
-                      Votre matricule
-                    </label>
 
-                    <div className="input-wrapper">
-                      <UserRound
-                        className="input-icon"
-                        size={20}
-                      />
+                  {/* CHAMP MATRICULE */}
+                  {typeRecherche === "MATRICULE" ? (
+                    <div className="input-group">
+                      <label htmlFor="identifiantOubli">
+                        Votre matricule professionnel
+                      </label>
 
-                      <input
-                        id="matriculeOubli"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        placeholder="Entrez vos 7 chiffres"
-                        value={matriculeOubli}
-                        onChange={(e) => {
-                          setMatriculeOubli(
-                            e.target.value
-                              .replace(/\D/g, "")
-                              .slice(0, 7)
-                          );
-                          setErreurOubli("");
-                          setMessageOubli("");
-                        }}
-                        maxLength={7}
-                        autoFocus
-                        required
-                      />
+                      <div className="input-wrapper">
+                        <UserRound
+                          className="input-icon"
+                          size={20}
+                        />
 
-                      <span className="input-counter">
-                        {matriculeOubli.length}/7
-                      </span>
+                        <input
+                          id="identifiantOubli"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          placeholder="Entrez vos 7 chiffres"
+                          value={identifiantOubli}
+                          onChange={(e) => {
+                            setIdentifiantOubli(
+                              e.target.value
+                                .replace(/\D/g, "")
+                                .slice(0, 7)
+                            );
+                            setErreurOubli("");
+                            setMessageOubli("");
+                          }}
+                          maxLength={7}
+                          autoFocus
+                          required
+                        />
+
+                        <span className="input-counter">
+                          {identifiantOubli.length}/7
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
 
+                    /* CHAMP EMAIL */
+                    <div className="input-group">
+                      <label htmlFor="identifiantOubli">
+                        Votre adresse e-mail
+                      </label>
+
+                      <div className="input-wrapper">
+                        <Mail
+                          className="input-icon"
+                          size={20}
+                        />
+
+                        <input
+                          id="identifiantOubli"
+                          type="email"
+                          autoComplete="email"
+                          placeholder="Ex. : utilisateur@gmail.com"
+                          value={identifiantOubli}
+                          onChange={(e) => {
+                            setIdentifiantOubli(e.target.value);
+                            setErreurOubli("");
+                            setMessageOubli("");
+                          }}
+                          maxLength={150}
+                          autoFocus
+                          required
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* BOUTON ENVOI */}
                   <button
                     type="submit"
                     className="login-button popup-submit"
@@ -617,10 +702,11 @@ export default function Home() {
                     ) : (
                       <>
                         <Send size={18} />
-                        Envoyer la demande
+                        Envoyer le lien
                       </>
                     )}
                   </button>
+
                 </form>
 
                 <button
@@ -631,10 +717,13 @@ export default function Home() {
                 >
                   Retour à la connexion
                 </button>
+
               </>
             ) : (
-              /* RÉSULTAT DE LA DEMANDE */
+
+              /* RESULTAT DE LA DEMANDE */
               <div className="popup-success">
+
                 <div
                   className="success-icon"
                   style={
@@ -672,26 +761,25 @@ export default function Home() {
 
                 {notificationEmailEchouee && (
                   <p className="popup-description">
-                    La demande est conservée dans le système et reste
-                    visible dans le tableau de bord de l'administrateur,
-                    mais il n'a pas reçu la notification par e-mail.
-                    Contactez l'administrateur pour l'informer.
+                    Votre demande est enregistrée, mais
+                    l'e-mail n'a pas pu être envoyé.
+                    Contactez l'administrateur.
                   </p>
                 )}
 
                 {demandeDejaEnAttente && (
                   <p className="popup-description">
-                    Une demande existe déjà pour ce matricule. Il
-                    n'est pas nécessaire d'en créer une autre.
-                    Contactez l'administrateur si elle n'est pas traitée.
+                    Une demande existe déjà. Veuillez patienter
+                    ou contacter l'administrateur.
                   </p>
                 )}
 
                 {!avertissement && (
                   <p className="popup-description">
-                    Vous recevrez un mot de passe temporaire par
-                    e-mail dès que l'administrateur aura accepté
-                    la demande.
+                    Si les informations correspondent à votre compte,
+                    consultez votre boîte de réception et vos
+                    courriers indésirables pour retrouver le lien
+                    de réinitialisation.
                   </p>
                 )}
 
@@ -702,8 +790,10 @@ export default function Home() {
                 >
                   Retour à la connexion
                 </button>
+
               </div>
             )}
+
           </section>
         </div>
       )}

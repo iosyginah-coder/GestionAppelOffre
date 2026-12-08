@@ -1,61 +1,76 @@
 "use client";
 
+/* EMPLACEMENT : app/dashboard/responsable/critereevaluation/page.jsx */
+
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  FileText,
-  ChartNoAxesCombined,
-  Megaphone,
-  ClipboardList,
-  Search,
-  Plus,
-  Trash2,
-  Save,
-  LogOut,
-  Menu,
-  X,
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  CalendarDays,
-  Sun,
-  Moon,
-  ChevronDown,
-  ChevronRight,
-  Filter,
-  Eye,
-  Target,
-  Inbox,
+  LayoutDashboard, FileText, ChartNoAxesCombined, Megaphone, ClipboardList, Inbox, FileSignature,
+  Activity, Bell, Settings, Menu, X, LogOut, Sun, Moon, ShieldCheck, CheckCircle2, AlertTriangle,
+  AlertCircle, Search, Plus, Trash2, Save, RefreshCw, ChevronDown, Filter, Eye, Target,
 } from "lucide-react";
 
+import "../../../css/admin.css";
 import "../../../css/responsable.css";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
-).replace(/\/$/, "");
-
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/$/, "");
 const TOTAL_POINTS = 20;
 const THEME_KEY = "spat-responsable-theme";
+const PAGE_ACTIVE = "critereevaluation";
 
 const MENU = [
-  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "appels", label: "Appels d'offres", icon: FileText },
-  { id: "publication", label: "Publication", icon: Megaphone },
-  { id: "rapports", label: "Rapports", icon: ChartNoAxesCombined },
-  {
-    id: "critereevaluation",
-    label: "Critères d'évaluation",
-    icon: ClipboardList,
-  },
-  { id: "listetransmise", label: "Listes transmises", icon: Inbox },
+  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, href: "/dashboard/responsable" },
+  { id: "appels", label: "Appels d'offres", icon: FileText, href: "/dashboard/responsable?menu=appels" },
+  { id: "publication", label: "Publication", icon: Megaphone, href: "/dashboard/responsable?menu=publication" },
+  { id: "critereevaluation", label: "Critères d'évaluation", icon: ClipboardList, href: "/dashboard/responsable/critereevaluation" },
+  { id: "listetransmise", label: "Listes transmises", icon: Inbox, href: "/dashboard/responsable/listetransmise" },
+  { id: "contrat", label: "Contrats", icon: FileSignature, href: "/dashboard/responsable/contrat" },
+  { id: "suivi", label: "Suivi des marchés", icon: Activity, href: "/dashboard/responsable/suivimarche" },
+  { id: "rapports", label: "Rapports", icon: ChartNoAxesCombined, href: "/dashboard/responsable?menu=rapports" },
 ];
 
-const FORM_VIDE = {
-  nomCritere: "",
-  description: "",
-  ponderation: "",
-};
+const FORM_VIDE = { nomCritere: "", description: "", ponderation: "" };
+
+const PAGE_CSS = `
+.pg{--pg-card:#fff;--pg-line:#e3e9f3;--pg-text:#14213d;--pg-soft:#64748b;--pg-bg:#f5f8fd;--pg-track:#e8edf5;color:var(--pg-text)}
+.spat-dark-mode .pg{--pg-card:#151d30;--pg-line:#26324a;--pg-text:#e8eefb;--pg-soft:#93a1bd;--pg-bg:#1b2540;--pg-track:#26324a}
+.cr-info{display:flex;align-items:flex-start;gap:12px;padding:15px;margin-bottom:18px;border-radius:12px;background:var(--pg-bg);border:1px solid var(--pg-line);font-size:13.5px;line-height:1.6}
+.cr-info svg{flex:none;color:#1768e5}
+.cr-chip{display:inline-flex;padding:4px 10px;border-radius:30px;font-size:12px;font-weight:700;margin-top:8px}
+.cr-chip.ok{background:#dcfce7;color:#15803d}
+.cr-chip.warn{background:#fef3c7;color:#b45309}
+.cr-chip.todo{background:#fee2e2;color:#b91c1c}
+.cr-gauge{min-width:150px}
+.cr-gauge-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px;font-size:12.5px}
+.cr-gauge-head span{color:var(--pg-soft)}
+.cr-track{height:8px;background:var(--pg-track);border-radius:30px;overflow:hidden}
+.cr-fill{height:100%;border-radius:30px;transition:width .25s}
+.cr-expand{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--pg-line);border-radius:8px;background:var(--pg-card);color:var(--pg-text);cursor:pointer}
+.cr-expand svg{transition:transform .2s}
+.cr-expand.open svg{transform:rotate(180deg)}
+.cr-detail{padding:18px!important;background:var(--pg-bg)}
+.cr-section-title{display:flex;align-items:center;gap:8px;margin:18px 0 12px;font-size:15px}
+.cr-section-title span{font-size:12px;padding:2px 9px;border-radius:30px;background:var(--pg-bg);border:1px solid var(--pg-line);color:var(--pg-soft)}
+.cr-detail-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.cr-criterion{padding:15px;border:1px solid var(--pg-line);border-radius:12px;background:var(--pg-card)}
+.cr-criterion-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.cr-criterion-name{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.cr-number{flex:none;width:27px;height:27px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#1768e5;color:#fff;font-size:12px;font-weight:700}
+.cr-criterion p{margin:5px 0 0;color:var(--pg-soft);font-size:12.5px;line-height:1.5}
+.cr-points{flex:none;padding:4px 9px;border-radius:8px;background:#e6efff;color:#1768e5;font-weight:800;font-size:13px}
+.cr-detail-footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:15px;color:var(--pg-soft);font-size:13px}
+.cr-detail-footer strong{color:var(--pg-text)}
+.cr-empty{padding:17px;border:1px dashed var(--pg-line);border-radius:10px;background:var(--pg-card);color:var(--pg-soft);font-size:13px}
+.cr-modal-appel{padding:14px;margin-bottom:16px;border:1px solid var(--pg-line);border-radius:12px;background:var(--pg-bg)}
+.cr-modal-appel b{color:#1768e5;font-size:12px}
+.cr-modal-appel h3{margin:5px 0;font-size:16px}
+.cr-modal-appel span{color:var(--pg-soft);font-size:12px}
+.cr-modal-total{margin-top:12px}
+.cr-form-grid{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:14px}
+.cr-form-grid .full{grid-column:1/-1}
+.cr-form-grid small{display:block;margin-top:5px;color:var(--pg-soft);font-size:12px}
+@media(max-width:720px){.cr-form-grid{grid-template-columns:1fr}}
+`;
 
 /* =========================================================
    FONCTIONS API
@@ -75,13 +90,10 @@ async function apiFetch(endpoint, options = {}) {
       },
     });
   } catch {
-    throw new Error(
-      "Impossible de contacter le backend. Vérifiez que Spring Boot fonctionne sur le port 8080."
-    );
+    throw new Error("Impossible de contacter le backend. Vérifiez que Spring Boot fonctionne sur le port 8080.");
   }
 
   const raw = response.status === 204 ? "" : await response.text();
-
   let data = null;
 
   if (raw) {
@@ -93,22 +105,14 @@ async function apiFetch(endpoint, options = {}) {
   }
 
   if (!response.ok) {
-    if (response.status === 401) {
-      throw new Error("Votre session a expiré. Veuillez vous reconnecter.");
-    }
+    let message;
+    if (response.status === 401) message = "Votre session a expiré. Veuillez vous reconnecter.";
+    else if (response.status === 403) message = "Accès refusé. Seul le Responsable des marchés peut effectuer cette action.";
+    else message = data?.message || data?.detail || data?.error || `Erreur serveur (${response.status}).`;
 
-    if (response.status === 403) {
-      throw new Error(
-        "Accès refusé. Seul le Responsable des marchés peut effectuer cette action."
-      );
-    }
-
-    throw new Error(
-      data?.message ||
-        data?.detail ||
-        data?.error ||
-        `Erreur serveur (${response.status}).`
-    );
+    const erreur = new Error(message);
+    erreur.status = response.status;
+    throw erreur;
   }
 
   return data;
@@ -121,411 +125,37 @@ function extraireListe(data) {
   return [];
 }
 
-function statutDe(appel) {
-  return String(appel?.statut || "").toUpperCase();
-}
+const statutDe = (appel) => String(appel?.statut || "").toUpperCase();
+const initiale = (nom) => String(nom || "?").trim().charAt(0).toUpperCase() || "?";
 
 function idAppelDuCritere(critere) {
-  return Number(
-    critere?.idAppelOffre ??
-      critere?.appelOffre?.idAppelOffre ??
-      critere?.id_appel_offre
-  );
+  return Number(critere?.idAppelOffre ?? critere?.appelOffre?.idAppelOffre ?? critere?.id_appel_offre);
 }
 
 function formatDate(value) {
   if (!value) return "—";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "—";
-
-  return date.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function formatPoints(value) {
-  return Number(value || 0).toLocaleString("fr-FR", {
-    maximumFractionDigits: 2,
-  });
+  return Number(value || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
-/* =========================================================
-   STYLES
-========================================================= */
+const couleurJauge = (etat) => (etat === "ok" ? "#15803d" : etat === "warn" ? "#f59e0b" : "#cbd5e1");
+const libelleEtat = { ok: "Grille complète", warn: "Grille incomplète", todo: "À définir" };
 
-const PAGE_CSS = `
-.cr-page {
-  --cr-card:#fff;
-  --cr-line:#e3e9f3;
-  --cr-text:#14213d;
-  --cr-soft:#64748b;
-  --cr-bg:#f5f8fd;
-  --cr-track:#e8edf5;
-  color:var(--cr-text);
+function StatCard({ icon: Icon, label, value, detail, tone }) {
+  return (
+    <article className={`spat-stat-card ${tone ? `spat-tone-${tone}` : ""}`}>
+      <div className="spat-stat-icon"><Icon size={22} /></div>
+      <span className="spat-stat-label">{label}</span>
+      <strong className="spat-stat-value">{value}</strong>
+      <small className="spat-stat-detail">{detail}</small>
+    </article>
+  );
 }
-
-.cr-page.dark {
-  --cr-card:#151d30;
-  --cr-line:#26324a;
-  --cr-text:#e8eefb;
-  --cr-soft:#93a1bd;
-  --cr-bg:#1b2540;
-  --cr-track:#26324a;
-}
-
-.cr-info {
-  display:flex;
-  align-items:flex-start;
-  gap:12px;
-  padding:15px;
-  margin-bottom:18px;
-  border-radius:12px;
-  background:var(--cr-bg);
-  border:1px solid var(--cr-line);
-  color:var(--cr-text);
-  font-size:13.5px;
-  line-height:1.6;
-}
-
-.cr-info svg {
-  flex:none;
-  color:#1768e5;
-}
-
-.cr-chip {
-  display:inline-flex;
-  padding:4px 10px;
-  border-radius:30px;
-  font-size:12px;
-  font-weight:700;
-}
-
-.cr-chip.ok {
-  background:#dcfce7;
-  color:#15803d;
-}
-
-.cr-chip.warn {
-  background:#fef3c7;
-  color:#b45309;
-}
-
-.cr-chip.todo {
-  background:#fee2e2;
-  color:#b91c1c;
-}
-
-.cr-gauge {
-  min-width:150px;
-}
-
-.cr-gauge-head {
-  display:flex;
-  justify-content:space-between;
-  gap:10px;
-  margin-bottom:6px;
-  font-size:12.5px;
-  color:var(--cr-text);
-}
-
-.cr-gauge-head span {
-  color:var(--cr-soft);
-}
-
-.cr-track {
-  height:8px;
-  background:var(--cr-track);
-  border-radius:30px;
-  overflow:hidden;
-}
-
-.cr-fill {
-  height:100%;
-  border-radius:30px;
-  transition:width .25s;
-}
-
-.cr-expand {
-  width:34px;
-  height:34px;
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  border:1px solid var(--cr-line);
-  border-radius:8px;
-  background:var(--cr-card);
-  color:var(--cr-text);
-  cursor:pointer;
-}
-
-.cr-expand.open svg {
-  transform:rotate(180deg);
-}
-
-.cr-actions {
-  display:flex;
-  gap:8px;
-  align-items:center;
-  justify-content:flex-end;
-  flex-wrap:wrap;
-}
-
-.cr-btn {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:7px;
-  border:0;
-  border-radius:9px;
-  padding:9px 13px;
-  font-size:13px;
-  font-weight:700;
-  cursor:pointer;
-}
-
-.cr-btn.primary {
-  background:#1768e5;
-  color:white;
-}
-
-.cr-btn.secondary {
-  background:var(--cr-bg);
-  color:var(--cr-text);
-  border:1px solid var(--cr-line);
-}
-
-.cr-btn.danger {
-  background:#fee2e2;
-  color:#b91c1c;
-}
-
-.cr-btn:disabled {
-  opacity:.5;
-  cursor:not-allowed;
-}
-
-.cr-detail {
-  padding:18px;
-  background:var(--cr-bg);
-}
-
-.cr-detail-grid {
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
-  gap:12px;
-}
-
-.cr-criterion {
-  padding:15px;
-  border:1px solid var(--cr-line);
-  border-radius:12px;
-  background:var(--cr-card);
-}
-
-.cr-criterion-top {
-  display:flex;
-  justify-content:space-between;
-  align-items:flex-start;
-  gap:10px;
-}
-
-.cr-criterion-name {
-  display:flex;
-  gap:10px;
-  align-items:flex-start;
-  min-width:0;
-}
-
-.cr-number {
-  flex:none;
-  width:27px;
-  height:27px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  border-radius:50%;
-  background:#1768e5;
-  color:white;
-  font-size:12px;
-  font-weight:700;
-}
-
-.cr-criterion strong {
-  color:var(--cr-text);
-  font-size:14px;
-}
-
-.cr-criterion p {
-  margin:5px 0 0;
-  color:var(--cr-soft);
-  font-size:12.5px;
-  line-height:1.5;
-}
-
-.cr-points {
-  flex:none;
-  padding:4px 9px;
-  border-radius:8px;
-  background:#e6efff;
-  color:#1768e5;
-  font-weight:800;
-  font-size:13px;
-}
-
-.cr-detail-footer {
-  display:flex;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:10px;
-  margin-top:15px;
-  color:var(--cr-soft);
-  font-size:13px;
-}
-
-.cr-detail-footer strong {
-  color:var(--cr-text);
-}
-
-.cr-empty {
-  padding:17px;
-  border:1px dashed var(--cr-line);
-  border-radius:10px;
-  background:var(--cr-card);
-  color:var(--cr-soft);
-  font-size:13px;
-}
-
-.cr-modal-content {
-  padding:18px;
-}
-
-.cr-modal-appel {
-  padding:14px;
-  margin-bottom:16px;
-  border:1px solid var(--cr-line);
-  border-radius:12px;
-  background:var(--cr-bg);
-}
-
-.cr-modal-appel b {
-  color:#1768e5;
-  font-size:12px;
-}
-
-.cr-modal-appel h3 {
-  margin:5px 0;
-  color:var(--cr-text);
-  font-size:16px;
-}
-
-.cr-modal-appel span {
-  color:var(--cr-soft);
-  font-size:12px;
-}
-
-.cr-form-grid {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) 180px;
-  gap:14px;
-}
-
-.cr-field label {
-  display:block;
-  margin-bottom:6px;
-  color:var(--cr-soft);
-  font-size:13px;
-  font-weight:700;
-}
-
-.cr-field input,
-.cr-field textarea {
-  width:100%;
-  box-sizing:border-box;
-  padding:11px 12px;
-  border:1px solid var(--cr-line);
-  border-radius:9px;
-  background:var(--cr-card);
-  color:var(--cr-text);
-  font:inherit;
-  font-size:14px;
-}
-
-.cr-field textarea {
-  resize:vertical;
-}
-
-.cr-field.full {
-  grid-column:1/-1;
-}
-
-.cr-field small {
-  display:block;
-  margin-top:5px;
-  color:var(--cr-soft);
-  font-size:12px;
-}
-
-.cr-modal-error,
-.cr-modal-success {
-  display:flex;
-  gap:9px;
-  align-items:flex-start;
-  padding:11px 13px;
-  margin-bottom:14px;
-  border-radius:9px;
-  font-size:13px;
-}
-
-.cr-modal-error {
-  background:#fee2e2;
-  color:#b91c1c;
-}
-
-.cr-modal-success {
-  background:#dcfce7;
-  color:#15803d;
-}
-
-.cr-modal-error svg,
-.cr-modal-success svg {
-  flex:none;
-}
-
-.cr-modal-actions {
-  display:flex;
-  justify-content:flex-end;
-  gap:10px;
-  margin-top:16px;
-  flex-wrap:wrap;
-}
-
-.cr-modal-total {
-  margin:14px 0;
-  padding:12px;
-  border-radius:10px;
-  background:var(--cr-bg);
-  color:var(--cr-text);
-  font-size:13px;
-}
-
-.cr-spin {
-  animation:crspin 1s linear infinite;
-}
-
-@keyframes crspin {
-  to { transform:rotate(360deg); }
-}
-
-@media(max-width:720px) {
-  .cr-form-grid {
-    grid-template-columns:1fr;
-  }
-}
-`;
 
 /* =========================================================
    PAGE PRINCIPALE
@@ -544,62 +174,53 @@ export default function CritereEvaluationPage() {
   const [deletingId, setDeletingId] = useState(null);
 
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   const [search, setSearch] = useState("");
   const [filtre, setFiltre] = useState("");
   const [ouverts, setOuverts] = useState({});
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [theme, setTheme] = useState("light");
-  const [maintenant, setMaintenant] = useState(null);
+  const [darkMode, setDarkMode] = useState(false);
+  const [themeReady, setThemeReady] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [annee, setAnnee] = useState("");
 
   const [appelModal, setAppelModal] = useState(null);
   const [form, setForm] = useState(FORM_VIDE);
   const [modalError, setModalError] = useState("");
   const [modalSuccess, setModalSuccess] = useState("");
+  const [aSupprimer, setASupprimer] = useState(null);
 
-  /* -------------------------------------------------------
-     THEME
-  ------------------------------------------------------- */
+  /* ----- THÈME ----- */
 
   useEffect(() => {
-    setMaintenant(new Date());
-
+    setAnnee(new Date().getFullYear());
     try {
-      const saved = localStorage.getItem(THEME_KEY);
-
-      if (saved === "dark" || saved === "light") {
-        setTheme(saved);
-      }
-    } catch {}
+      setDarkMode(localStorage.getItem(THEME_KEY) === "dark");
+    } catch {
+      setDarkMode(false);
+    }
+    setThemeReady(true);
   }, []);
 
-  const changerTheme = () => {
-    setTheme((previous) => {
-      const next = previous === "light" ? "dark" : "light";
+  useEffect(() => {
+    if (!themeReady) return;
+    try {
+      localStorage.setItem(THEME_KEY, darkMode ? "dark" : "light");
+    } catch {}
+  }, [darkMode, themeReady]);
 
-      try {
-        localStorage.setItem(THEME_KEY, next);
-      } catch {}
-
-      return next;
-    });
-  };
-
-  /* -------------------------------------------------------
-     CHARGEMENT DES DONNEES BACKEND
-  ------------------------------------------------------- */
+  /* ----- CHARGEMENT ----- */
 
   const chargerDonnees = useCallback(
     async (initial = false) => {
       if (initial) setLoading(true);
       else setRefreshing(true);
-
       setError("");
 
       try {
-        // Vérification de la session Responsable
         const session = await apiFetch("/api/auth/session");
 
         if (session?.role !== "RESPONSABLE_MARCHES") {
@@ -609,7 +230,6 @@ export default function CritereEvaluationPage() {
 
         setUser(session);
 
-        // Chargement des appels d'offres et des critères enregistrés
         const [appelsData, criteresData] = await Promise.all([
           apiFetch("/api/appel-offres"),
           apiFetch("/api/appel-offre-criteres"),
@@ -618,6 +238,10 @@ export default function CritereEvaluationPage() {
         setAppels(extraireListe(appelsData));
         setLiens(extraireListe(criteresData));
       } catch (err) {
+        if (err?.status === 401) {
+          router.replace("/");
+          return;
+        }
         setError(err.message || "Erreur lors du chargement des données.");
       } finally {
         setLoading(false);
@@ -631,35 +255,26 @@ export default function CritereEvaluationPage() {
     chargerDonnees(true);
   }, [chargerDonnees]);
 
-  /* -------------------------------------------------------
-     FILTRER LES APPELS PUBLIES UNIQUEMENT
-  ------------------------------------------------------- */
+  useEffect(() => {
+    if (!successMessage) return undefined;
+    const t = setTimeout(() => setSuccessMessage(""), 5000);
+    return () => clearTimeout(t);
+  }, [successMessage]);
 
-  const appelsPublies = useMemo(() => {
-    return appels
-      .filter((appel) => statutDe(appel) === "PUBLIE")
-      .sort(
-        (a, b) =>
-          Number(b.idAppelOffre) - Number(a.idAppelOffre)
-      );
-  }, [appels]);
+  /* ----- DONNÉES CALCULÉES ----- */
 
-  /* -------------------------------------------------------
-     REGROUPER LES CRITERES PAR APPEL D'OFFRES
-  ------------------------------------------------------- */
+  const appelsPublies = useMemo(
+    () => appels.filter((a) => statutDe(a) === "PUBLIE").sort((a, b) => Number(b.idAppelOffre) - Number(a.idAppelOffre)),
+    [appels]
+  );
 
   const criteresParAppel = useMemo(() => {
     const resultat = new Map();
 
     liens.forEach((critere) => {
       const id = idAppelDuCritere(critere);
-
       if (!Number.isFinite(id)) return;
-
-      if (!resultat.has(id)) {
-        resultat.set(id, []);
-      }
-
+      if (!resultat.has(id)) resultat.set(id, []);
       resultat.get(id).push(critere);
     });
 
@@ -668,32 +283,16 @@ export default function CritereEvaluationPage() {
 
   const obtenirGrille = useCallback(
     (appel) => {
-      const id = Number(appel.idAppelOffre);
-      const liste = criteresParAppel.get(id) || [];
-
-      const total = liste.reduce(
-        (somme, critere) =>
-          somme + Number(critere.ponderation || 0),
-        0
-      );
+      const liste = criteresParAppel.get(Number(appel.idAppelOffre)) || [];
+      const total = liste.reduce((somme, c) => somme + Number(c.ponderation || 0), 0);
 
       let etat = "todo";
-
-      if (liste.length > 0) {
-        etat =
-          Math.abs(total - TOTAL_POINTS) < 0.005
-            ? "ok"
-            : "warn";
-      }
+      if (liste.length > 0) etat = Math.abs(total - TOTAL_POINTS) < 0.005 ? "ok" : "warn";
 
       return { liste, total, etat };
     },
     [criteresParAppel]
   );
-
-  /* -------------------------------------------------------
-     STATISTIQUES
-  ------------------------------------------------------- */
 
   const stats = useMemo(() => {
     let completes = 0;
@@ -702,44 +301,24 @@ export default function CritereEvaluationPage() {
 
     appelsPublies.forEach((appel) => {
       const grille = obtenirGrille(appel);
-
       if (grille.etat === "ok") completes++;
       else if (grille.etat === "warn") incompletes++;
       else sansCritere++;
     });
 
-    return {
-      total: appelsPublies.length,
-      completes,
-      incompletes,
-      sansCritere,
-    };
+    return { total: appelsPublies.length, completes, incompletes, sansCritere };
   }, [appelsPublies, obtenirGrille]);
 
   const appelsFiltres = useMemo(() => {
     const q = search.trim().toLowerCase();
 
     return appelsPublies.filter((appel) => {
-      const texte = [
-        appel.reference,
-        appel.objet,
-        appel.lieuExecution,
-      ]
-        .join(" ")
-        .toLowerCase();
-
-      const grille = obtenirGrille(appel);
-
-      return (
-        (!q || texte.includes(q)) &&
-        (!filtre || grille.etat === filtre)
-      );
+      const texte = [appel.reference, appel.objet, appel.lieuExecution].join(" ").toLowerCase();
+      return (!q || texte.includes(q)) && (!filtre || obtenirGrille(appel).etat === filtre);
     });
   }, [appelsPublies, search, filtre, obtenirGrille]);
 
-  /* -------------------------------------------------------
-     MODAL
-  ------------------------------------------------------- */
+  /* ----- MODALE ----- */
 
   const ouvrirModal = (appel) => {
     setAppelModal(appel);
@@ -750,37 +329,23 @@ export default function CritereEvaluationPage() {
 
   const fermerModal = () => {
     if (saving || deletingId) return;
-
     setAppelModal(null);
     setForm(FORM_VIDE);
     setModalError("");
     setModalSuccess("");
   };
 
-  const grilleModal = appelModal
-    ? obtenirGrille(appelModal)
-    : { liste: [], total: 0, etat: "todo" };
+  const grilleModal = appelModal ? obtenirGrille(appelModal) : { liste: [], total: 0, etat: "todo" };
+  const pointsDisponibles = Math.max(0, TOTAL_POINTS - grilleModal.total);
 
-  const pointsDisponibles = Math.max(
-    0,
-    TOTAL_POINTS - grilleModal.total
-  );
+  const modifierChamp = (champ, valeur) => setForm((previous) => ({ ...previous, [champ]: valeur }));
 
-  const modifierChamp = (champ, valeur) => {
-    setForm((previous) => ({
-      ...previous,
-      [champ]: valeur,
-    }));
-  };
+  const recharger = async () => setLiens(extraireListe(await apiFetch("/api/appel-offre-criteres")));
 
-  /* -------------------------------------------------------
-     CREER UN CRITERE
-     POST /api/appel-offre-criteres/creer
-  ------------------------------------------------------- */
+  /* ----- CRÉER UN CRITÈRE : POST /api/appel-offre-criteres/creer ----- */
 
   const enregistrerCritere = async (event) => {
     event.preventDefault();
-
     if (!appelModal || saving) return;
 
     setModalError("");
@@ -790,1046 +355,641 @@ export default function CritereEvaluationPage() {
     const description = form.description.trim();
     const ponderation = Number(form.ponderation);
 
-    if (!nom) {
-      setModalError("Le nom du critère est obligatoire.");
-      return;
-    }
+    if (!nom) return setModalError("Le nom du critère est obligatoire.");
 
-    if (
-      !Number.isFinite(ponderation) ||
-      ponderation <= 0 ||
-      ponderation > TOTAL_POINTS
-    ) {
-      setModalError(
-        "La pondération doit être supérieure à 0 et inférieure ou égale à 20."
-      );
-      return;
+    if (!Number.isFinite(ponderation) || ponderation <= 0 || ponderation > TOTAL_POINTS) {
+      return setModalError("La pondération doit être supérieure à 0 et inférieure ou égale à 20.");
     }
 
     if (ponderation > pointsDisponibles + 0.0001) {
-      setModalError(
-        `Il ne reste que ${formatPoints(pointsDisponibles)} point(s) disponible(s) pour cet appel d'offres.`
-      );
-      return;
+      return setModalError(`Il ne reste que ${formatPoints(pointsDisponibles)} point(s) disponible(s) pour cet appel d'offres.`);
     }
 
     setSaving(true);
 
     try {
-      const donnees = {
-        idAppelOffre: Number(appelModal.idAppelOffre),
-        nomCritere: nom,
-        description,
-        ponderation,
-      };
-
-      // Endpoint du contrôleur backend corrigé
       await apiFetch("/api/appel-offre-criteres/creer", {
         method: "POST",
-        body: JSON.stringify(donnees),
+        body: JSON.stringify({ idAppelOffre: Number(appelModal.idAppelOffre), nomCritere: nom, description, ponderation }),
       });
 
-      // Recharger les données depuis la base de données
-      const criteresData = await apiFetch(
-        "/api/appel-offre-criteres"
-      );
-
-      const nouvelleListe = extraireListe(criteresData);
-
-      setLiens(nouvelleListe);
+      await recharger();
       setForm(FORM_VIDE);
-
-      setModalSuccess(
-        `Le critère « ${nom} » a été enregistré avec succès.`
-      );
-
-      setSuccess(
-        `Critère « ${nom} » enregistré dans l'appel d'offres ${appelModal.reference || ""}.`
-      );
-
-      // Ouvrir automatiquement la ligne de l'appel
-      setOuverts((previous) => ({
-        ...previous,
-        [Number(appelModal.idAppelOffre)]: true,
-      }));
+      setModalSuccess(`Le critère « ${nom} » a été enregistré avec succès.`);
+      setSuccessMessage(`Critère « ${nom} » enregistré dans l'appel d'offres ${appelModal.reference || ""}.`);
+      setOuverts((previous) => ({ ...previous, [Number(appelModal.idAppelOffre)]: true }));
     } catch (err) {
-      setModalError(
-        err.message || "Impossible d'enregistrer le critère."
-      );
+      if (err?.status === 401) return router.replace("/");
+      setModalError(err.message || "Impossible d'enregistrer le critère.");
     } finally {
       setSaving(false);
     }
   };
 
-  /* -------------------------------------------------------
-     SUPPRIMER UN CRITERE
-     DELETE /api/appel-offre-criteres/{id}
-  ------------------------------------------------------- */
+  /* ----- SUPPRIMER UN CRITÈRE : DELETE /api/appel-offre-criteres/{id} ----- */
 
   const supprimerCritere = async (critere) => {
-    if (deletingId || saving) return;
-
-    const confirmation = window.confirm(
-      `Voulez-vous vraiment supprimer le critère « ${critere.nomCritere} » ?`
-    );
-
-    if (!confirmation) return;
-
+    setASupprimer(null);
     setModalError("");
     setModalSuccess("");
     setDeletingId(critere.idAppelOffreCritere);
 
     try {
-      await apiFetch(
-        `/api/appel-offre-criteres/${critere.idAppelOffreCritere}`,
-        {
-          method: "DELETE",
-        }
-      );
-
-      // Recharger les critères depuis le backend
-      const criteresData = await apiFetch(
-        "/api/appel-offre-criteres"
-      );
-
-      setLiens(extraireListe(criteresData));
-
-      setModalSuccess(
-        `Le critère « ${critere.nomCritere} » a été supprimé.`
-      );
+      await apiFetch(`/api/appel-offre-criteres/${critere.idAppelOffreCritere}`, { method: "DELETE" });
+      await recharger();
+      setModalSuccess(`Le critère « ${critere.nomCritere} » a été supprimé.`);
+      setSuccessMessage(`Critère « ${critere.nomCritere} » supprimé.`);
     } catch (err) {
-      setModalError(
-        err.message || "Impossible de supprimer le critère."
-      );
+      if (err?.status === 401) return router.replace("/");
+      const msg = err.message || "Impossible de supprimer le critère.";
+      setModalError(msg);
+      setError(msg);
     } finally {
       setDeletingId(null);
     }
   };
 
-  /* -------------------------------------------------------
-     NAVIGATION ET DECONNEXION
-  ------------------------------------------------------- */
+  /* ----- NAVIGATION ----- */
+
+  const naviguer = (item) => {
+    setSidebarOpen(false);
+    setNotificationOpen(false);
+    if (item.id === PAGE_ACTIVE) return;
+    router.push(item.href);
+  };
 
   const deconnexion = async () => {
     try {
-      await apiFetch("/api/auth/logout", {
-        method: "POST",
-      });
+      await apiFetch("/api/auth/logout", { method: "POST" });
     } catch {}
-
     router.replace("/");
   };
 
-  const allerVers = (id) => {
-    setSidebarOpen(false);
-
-    if (id === "critereevaluation") return;
-
-    if (id === "listetransmise") {
-      router.push("/dashboard/responsable/listetransmise");
-      return;
-    }
-
-    router.push("/dashboard/responsable");
-  };
-
-  /* -------------------------------------------------------
-     AFFICHAGE CHARGEMENT
-  ------------------------------------------------------- */
+  /* ----- RENDU ----- */
 
   if (loading) {
     return (
-      <div className="resp-loading-screen">
-        <div className="resp-loader"></div>
-        <p>Chargement des critères d'évaluation...</p>
+      <div className="spat-loading">
+        <RefreshCw size={24} className="spat-spin" />
+        Chargement des critères d'évaluation...
       </div>
     );
   }
 
-  const couleurJauge = (etat) => {
-    if (etat === "ok") return "#15803d";
-    if (etat === "warn") return "#f59e0b";
-    return "#cbd5e1";
-  };
+  const nomComplet = user?.nomComplet || "Responsable";
+  const aDefinir = stats.sansCritere + stats.incompletes;
 
-  const libelleEtat = {
-    ok: "Grille complète",
-    warn: "Grille incomplète",
-    todo: "À définir",
-  };
+  const carteCritere = (critere, index) => (
+    <div className="cr-criterion" key={critere.idAppelOffreCritere}>
+      <div className="cr-criterion-top">
+        <div className="cr-criterion-name">
+          <span className="cr-number">{index + 1}</span>
+          <div>
+            <strong>{critere.nomCritere || "Critère sans nom"}</strong>
+            {(critere.descriptionCritere || critere.description) && <p>{critere.descriptionCritere || critere.description}</p>}
+          </div>
+        </div>
+        <span className="cr-points">{formatPoints(critere.ponderation)} pts</span>
+      </div>
 
-  /* =======================================================
-     RENDU HTML
-  ======================================================= */
+      <div style={{ marginTop: 12 }}>
+        <button
+          type="button"
+          className="spat-button spat-button-outline-danger spat-button-sm"
+          disabled={saving || deletingId !== null}
+          onClick={() => setASupprimer(critere)}
+        >
+          {deletingId === critere.idAppelOffreCritere ? <RefreshCw size={14} className="spat-spin" /> : <Trash2 size={14} />}
+          Supprimer
+        </button>
+      </div>
+    </div>
+  );
+
+  const jauge = (total, etat) => (
+    <div className="cr-track">
+      <div className="cr-fill" style={{ width: `${Math.min(100, (total / TOTAL_POINTS) * 100)}%`, background: couleurJauge(etat) }} />
+    </div>
+  );
 
   return (
-    <div className={`resp-app cr-page ${theme === "dark" ? "dark" : ""}`}>
+    <div
+      className={`spat-admin ${darkMode ? "spat-dark-mode" : ""}`}
+      onClick={(event) => {
+        if (!event.target.closest(".spat-settings-wrapper")) setSettingsOpen(false);
+        if (!event.target.closest(".spat-notification-wrapper")) setNotificationOpen(false);
+      }}
+    >
       <style>{PAGE_CSS}</style>
 
-      {/* SIDEBAR */}
+      {sidebarOpen && (
+        <button type="button" className="spat-sidebar-overlay" aria-label="Fermer le menu" onClick={() => setSidebarOpen(false)} />
+      )}
 
-      <aside className={`resp-sidebar ${sidebarOpen ? "open" : ""}`}>
-        <div className="resp-brand">
-          <div className="resp-brand-logo">
-            <img
-              src="/spat.png"
-              alt="Logo SPAT"
-              style={{
-                width: 48,
-                height: 48,
-                objectFit: "contain",
-              }}
-            />
-          </div>
-
-          <div>
-            <h2>SPAT</h2>
+      {/* ===================== SIDEBAR ===================== */}
+      <aside className={`spat-sidebar ${sidebarOpen ? "spat-sidebar-open" : ""}`}>
+        <div className="spat-brand">
+          <div className="spat-brand-logo"><img src="/spat.png" alt="Logo SPAT" /></div>
+          <div className="spat-brand-text">
+            <strong>SPAT</strong>
             <span>Port de Toamasina</span>
           </div>
-
-          <button
-            className="resp-close-sidebar"
-            onClick={() => setSidebarOpen(false)}
-            type="button"
-          >
+          <button type="button" className="spat-mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Fermer">
             <X size={21} />
           </button>
         </div>
 
-        <div className="resp-profile-mini">
-          <div className="resp-avatar">
-            {(user?.nomComplet || "R").charAt(0).toUpperCase()}
-          </div>
+        <div className="spat-sidebar-caption">MENU PRINCIPAL</div>
 
-          <div className="resp-profile-info">
-            <strong>{user?.nomComplet || "Responsable"}</strong>
-            <span>Responsable des marchés</span>
-          </div>
-
-          <span className="resp-online"></span>
-        </div>
-
-        <div className="resp-menu-title">MENU PRINCIPAL</div>
-
-        <nav className="resp-navigation">
+        <nav className="spat-nav">
           {MENU.map((item) => {
             const Icon = item.icon;
-            const actif = item.id === "critereevaluation";
-
             return (
               <button
-                key={item.id}
                 type="button"
-                className={`resp-nav-item ${actif ? "active" : ""}`}
-                onClick={() => allerVers(item.id)}
+                key={item.id}
+                className={`spat-nav-item ${PAGE_ACTIVE === item.id ? "spat-nav-active" : ""}`}
+                onClick={() => naviguer(item)}
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
-
-                {actif && (
-                  <ChevronRight
-                    size={17}
-                    className="resp-nav-arrow"
-                  />
-                )}
+                {item.id === "critereevaluation" && aDefinir > 0 && <span className="spat-nav-badge">{aDefinir}</span>}
               </button>
             );
           })}
         </nav>
 
-        <div className="resp-sidebar-bottom">
-          <div className="resp-sidebar-help">
-            <strong>Besoin d'aide ?</strong>
-            <p>
-              Contactez votre administrateur SPAT pour toute assistance.
-            </p>
+        <div className="spat-sidebar-bottom">
+          <div className="spat-sidebar-help">
+            <ShieldCheck size={22} />
+            <div>
+              <strong>Espace sécurisé</strong>
+              <span>Responsable des marchés</span>
+            </div>
           </div>
-
-          <button
-            className="resp-logout"
-            onClick={deconnexion}
-            type="button"
-          >
-            <LogOut size={19} />
-            <span>Déconnexion</span>
-          </button>
         </div>
       </aside>
 
-      {sidebarOpen && (
-        <div
-          className="resp-overlay"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* CONTENU PRINCIPAL */}
-
-      <main className="resp-main">
-        <header className="resp-header">
-          <div className="resp-header-left">
-            <button
-              className="resp-mobile-menu"
-              onClick={() => setSidebarOpen(true)}
-              type="button"
-            >
-              <Menu size={23} />
+      {/* ===================== PRINCIPAL ===================== */}
+      <main className="spat-main">
+        <header className="spat-navbar">
+          <div className="spat-navbar-left">
+            <button type="button" className="spat-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Ouvrir le menu">
+              <Menu size={22} />
             </button>
-
             <div>
-              <span className="resp-breadcrumb">
-                SPAT <ChevronRight size={13} /> Responsable
-              </span>
-
+              <div className="spat-breadcrumb">SPAT / Responsable</div>
               <h1>Critères d'évaluation</h1>
             </div>
           </div>
 
-          <div className="resp-header-right">
-            <div className="resp-header-date">
-              <CalendarDays size={16} />
+          <div className="spat-navbar-right">
+            <div className="spat-notification-wrapper">
+              <button
+                type="button"
+                className="spat-notification-button"
+                aria-label="Notifications"
+                onClick={() => { setNotificationOpen((v) => !v); setSettingsOpen(false); }}
+              >
+                <Bell size={20} />
+                {aDefinir > 0 && <span className="spat-notification-dot" />}
+              </button>
 
-              {maintenant
-                ? maintenant.toLocaleDateString("fr-FR", {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })
-                : ""}
+              {notificationOpen && (
+                <div className="spat-notification-panel">
+                  <div className="spat-notification-heading">
+                    <strong>Notifications ({aDefinir > 0 ? 1 : 0})</strong>
+                    <button type="button" onClick={() => setNotificationOpen(false)} aria-label="Fermer"><X size={16} /></button>
+                  </div>
+
+                  {aDefinir === 0 ? (
+                    <div className="spat-notification-empty">
+                      <CheckCircle2 size={21} />
+                      <p>Aucune nouvelle notification.</p>
+                    </div>
+                  ) : (
+                    <div className="spat-notification-list">
+                      <div className="spat-notification-item">
+                        <div className="spat-notification-icon"><AlertTriangle size={18} /></div>
+                        <div className="spat-notification-body">
+                          <strong>Grilles à compléter</strong>
+                          <p>{aDefinir} appel(s) publié(s) sans grille d'évaluation complète.</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <button type="button" className="spat-notification-footer" onClick={() => setNotificationOpen(false)}>
+                    Fermer
+                  </button>
+                </div>
+              )}
             </div>
 
-            <button
-              className="resp-icon-button"
-              onClick={changerTheme}
-              title="Changer le thème"
-              type="button"
-            >
-              {theme === "light" ? (
-                <Moon size={20} />
-              ) : (
-                <Sun size={20} />
+            <div className="spat-settings-wrapper">
+              <button
+                type="button"
+                className="spat-settings-button"
+                aria-label="Paramètres"
+                onClick={() => { setSettingsOpen((v) => !v); setNotificationOpen(false); }}
+              >
+                <Settings size={20} />
+              </button>
+
+              {settingsOpen && (
+                <div className="spat-settings-menu">
+                  <div className="spat-settings-title">
+                    <div className="spat-avatar">{initiale(nomComplet)}</div>
+                    <div>
+                      <strong>{nomComplet}</strong>
+                      <span>Responsable des marchés</span>
+                    </div>
+                  </div>
+
+                  <div className="spat-settings-divider" />
+
+                  <button
+                    type="button"
+                    className="spat-settings-item spat-theme-toggle"
+                    role="switch"
+                    aria-checked={darkMode}
+                    aria-label="Activer ou désactiver le mode sombre"
+                    onClick={() => setDarkMode((v) => !v)}
+                  >
+                    {darkMode ? <Moon size={18} /> : <Sun size={18} />}
+                    <span>Mode sombre</span>
+                    <span className={`spat-switch ${darkMode ? "spat-switch-on" : ""}`}>
+                      <span className="spat-switch-thumb" />
+                    </span>
+                  </button>
+
+                  <div className="spat-settings-divider" />
+
+                  <button type="button" className="spat-settings-item spat-settings-logout" onClick={deconnexion}>
+                    <LogOut size={18} />
+                    <span>Déconnexion</span>
+                  </button>
+                </div>
               )}
-            </button>
+            </div>
 
-            <div className="resp-header-user">
-              <div className="resp-avatar resp-avatar-small">
-                {(user?.nomComplet || "R").charAt(0).toUpperCase()}
-              </div>
-
-              <div>
-                <strong>{user?.nomComplet || "Responsable"}</strong>
+            <div className="spat-profile">
+              <div className="spat-avatar">{initiale(nomComplet)}</div>
+              <div className="spat-profile-info">
+                <strong>{nomComplet}</strong>
                 <span>Responsable des marchés</span>
               </div>
             </div>
           </div>
         </header>
 
-        {/* ALERTES */}
+        <section className="spat-content">
+          {error && (
+            <div className="spat-alert spat-alert-error" role="alert">
+              <AlertCircle size={19} />
+              <span>{error}</span>
+              <button type="button" onClick={() => setError("")}><X size={17} /></button>
+            </div>
+          )}
 
-        {error && (
-          <div className="resp-alert resp-alert-error">
-            <AlertTriangle size={18} />
-            <span>{error}</span>
+          {successMessage && (
+            <div className="spat-alert spat-alert-success" role="status">
+              <CheckCircle2 size={19} />
+              <span>{successMessage}</span>
+              <button type="button" onClick={() => setSuccessMessage("")}><X size={17} /></button>
+            </div>
+          )}
 
-            <button
-              type="button"
-              onClick={() => setError("")}
-            >
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        {success && (
-          <div className="resp-alert resp-alert-success">
-            <CheckCircle2 size={18} />
-            <span>{success}</span>
-
-            <button
-              type="button"
-              onClick={() => setSuccess("")}
-            >
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        <section className="resp-content">
-          <div className="resp-page-intro">
+          <div className="spat-page-toolbar">
             <div>
               <h2>Grilles d'évaluation des appels publiés</h2>
-              <p>
-                Créez un ou plusieurs critères pour chaque appel
-                d'offres publié. Le total doit être égal à 20 points.
-              </p>
+              <p>Créez un ou plusieurs critères pour chaque appel d'offres publié. Le total doit être égal à 20 points.</p>
             </div>
-
-            <button
-              className="resp-refresh-button"
-              type="button"
-              onClick={() => chargerDonnees(false)}
-              disabled={refreshing}
-            >
-              <RefreshCw
-                size={16}
-                className={refreshing ? "cr-spin" : ""}
-              />
-              Actualiser
-            </button>
-          </div>
-
-          {/* INFORMATION */}
-
-          <div className="cr-info">
-            <Target size={21} />
-
-            <div>
-              <strong>Répartition des points sur 20</strong>
-              <br />
-              Exemple : CV = 9 points, Fiche technique = 10 points,
-              Délai d'exécution = 1 point. Total = 20/20.
-              <br />
-              Seuls les appels d'offres ayant le statut PUBLIE
-              peuvent recevoir des critères.
+            <div className="spat-tools-right">
+              <button type="button" className="spat-button spat-button-secondary" onClick={() => chargerDonnees(false)} disabled={refreshing}>
+                <RefreshCw size={16} className={refreshing ? "spat-spin" : ""} /> Actualiser
+              </button>
             </div>
           </div>
 
-          {/* STATISTIQUES */}
+          <div className="pg">
+            <div className="cr-info">
+              <Target size={21} />
+              <div>
+                <strong>Répartition des points sur 20</strong>
+                <br />
+                Exemple : CV = 9 points, Fiche technique = 10 points, Délai d'exécution = 1 point. Total = 20/20.
+                <br />
+                Seuls les appels d'offres ayant le statut PUBLIE peuvent recevoir des critères.
+              </div>
+            </div>
 
-          <div className="resp-stats-grid">
-            {[
-              {
-                c: "blue",
-                icon: Megaphone,
-                v: stats.total,
-                l: "Appels publiés",
-                f: "Appels pouvant recevoir des critères",
-              },
-              {
-                c: "green",
-                icon: CheckCircle2,
-                v: stats.completes,
-                l: "Grilles complètes",
-                f: "Total égal à 20 points",
-              },
-              {
-                c: "orange",
-                icon: ClipboardList,
-                v: stats.incompletes,
-                l: "Grilles incomplètes",
-                f: "Total inférieur à 20 points",
-              },
-              {
-                c: "red",
-                icon: Target,
-                v: stats.sansCritere,
-                l: "Sans critère",
-                f: "Critères à créer",
-              },
-            ].map(({ c, icon: Icon, v, l, f }) => (
-              <div className={`resp-stat-card ${c}`} key={l}>
-                <div className="resp-stat-top">
-                  <div className="resp-stat-icon">
-                    <Icon size={23} />
-                  </div>
+            <div className="spat-stats-grid">
+              <StatCard icon={Megaphone} label="Appels publiés" value={stats.total} detail="Peuvent recevoir des critères" />
+              <StatCard icon={CheckCircle2} tone="success" label="Grilles complètes" value={stats.completes} detail="Total égal à 20 points" />
+              <StatCard icon={ClipboardList} tone="warning" label="Grilles incomplètes" value={stats.incompletes} detail="Total inférieur à 20 points" />
+              <StatCard icon={AlertTriangle} tone="danger" label="Sans critère" value={stats.sansCritere} detail="Critères à créer" />
+            </div>
+
+            {/* TABLEAU DES APPELS PUBLIÉS */}
+            <section className="spat-panel">
+              <div className="spat-panel-heading spat-panel-heading-wrap">
+                <div>
+                  <h3>Appels d'offres publiés</h3>
+                  <p>{appelsFiltres.length} appel(s) d'offres trouvé(s)</p>
+                </div>
+              </div>
+
+              <div className="spat-table-tools">
+                <div className="spat-search">
+                  <Search size={18} />
+                  <input type="search" placeholder="Rechercher par référence, objet, lieu..." value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
 
-                <div className="resp-stat-value">{v}</div>
-                <div className="resp-stat-label">{l}</div>
-                <div className="resp-stat-footer">{f}</div>
+                <label className="spat-select">
+                  <Filter size={17} />
+                  <select value={filtre} onChange={(e) => setFiltre(e.target.value)}>
+                    <option value="">Toutes les grilles</option>
+                    <option value="todo">À définir</option>
+                    <option value="warn">Incomplètes</option>
+                    <option value="ok">Complètes</option>
+                  </select>
+                </label>
               </div>
-            ))}
-          </div>
 
-          {/* RECHERCHE */}
+              <div className="spat-table-wrapper">
+                <table className="spat-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 52 }}></th>
+                      <th>Référence</th>
+                      <th>Objet</th>
+                      <th>Date limite</th>
+                      <th>Grille d'évaluation</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
 
-          <div className="resp-filter-panel">
-            <div className="resp-search-box">
-              <Search size={19} />
+                  <tbody>
+                    {appelsFiltres.map((appel) => {
+                      const id = Number(appel.idAppelOffre);
+                      const grille = obtenirGrille(appel);
+                      const ouvert = !!ouverts[id];
 
-              <input
-                type="search"
-                placeholder="Rechercher par référence, objet, lieu..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-
-            <div className="resp-select-filter">
-              <Filter size={17} />
-
-              <select
-                value={filtre}
-                onChange={(e) => setFiltre(e.target.value)}
-              >
-                <option value="">Toutes les grilles</option>
-                <option value="todo">À définir</option>
-                <option value="warn">Incomplètes</option>
-                <option value="ok">Complètes</option>
-              </select>
-            </div>
-          </div>
-
-          {/* TABLEAU DES APPELS PUBLIES */}
-
-          <div className="resp-table-panel resp-panel">
-            <div className="resp-panel-header">
-              <div>
-                <h3>Appels d'offres publiés</h3>
-                <p>
-                  {appelsFiltres.length} appel(s) d'offres trouvé(s)
-                </p>
-              </div>
-            </div>
-
-            <div className="resp-table-scroll">
-              <table className="resp-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 52 }}></th>
-                    <th>Référence</th>
-                    <th>Objet</th>
-                    <th>Date limite</th>
-                    <th>Grille d'évaluation</th>
-                    <th style={{ textAlign: "right" }}>Action</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {appelsFiltres.map((appel) => {
-                    const id = Number(appel.idAppelOffre);
-                    const grille = obtenirGrille(appel);
-                    const ouvert = !!ouverts[id];
-
-                    return (
-                      <Fragment key={id}>
-                        <tr>
-                          <td>
-                            <button
-                              type="button"
-                              className={`cr-expand ${ouvert ? "open" : ""}`}
-                              onClick={() =>
-                                setOuverts((previous) => ({
-                                  ...previous,
-                                  [id]: !previous[id],
-                                }))
-                              }
-                              title="Afficher les critères"
-                            >
-                              <ChevronDown size={17} />
-                            </button>
-                          </td>
-
-                          <td className="resp-reference">
-                            {appel.reference || `AO-${id}`}
-                          </td>
-
-                          <td className="resp-object-cell">
-                            <strong>{appel.objet}</strong>
-                            <span>
-                              {appel.lieuExecution || "Lieu non renseigné"}
-                            </span>
-                          </td>
-
-                          <td>{formatDate(appel.dateLimiteDepot)}</td>
-
-                          <td>
-                            <div className="cr-gauge">
-                              <div className="cr-gauge-head">
-                                <strong>
-                                  {formatPoints(grille.total)} / 20 pts
-                                </strong>
-                                <span>
-                                  {grille.liste.length} critère(s)
-                                </span>
-                              </div>
-
-                              <div className="cr-track">
-                                <div
-                                  className="cr-fill"
-                                  style={{
-                                    width: `${Math.min(
-                                      100,
-                                      (grille.total / TOTAL_POINTS) * 100
-                                    )}%`,
-                                    background: couleurJauge(grille.etat),
-                                  }}
-                                />
-                              </div>
-
-                              <span
-                                className={`cr-chip ${grille.etat}`}
-                                style={{ marginTop: 8 }}
-                              >
-                                {libelleEtat[grille.etat]}
-                              </span>
-                            </div>
-                          </td>
-
-                          <td>
-                            <div className="cr-actions">
-                              <button
-                                type="button"
-                                className="cr-btn secondary"
-                                title="Afficher les critères"
-                                onClick={() =>
-                                  setOuverts((previous) => ({
-                                    ...previous,
-                                    [id]: true,
-                                  }))
-                                }
-                              >
-                                <Eye size={16} />
-                              </button>
-
-                              <button
-                                type="button"
-                                className="cr-btn primary"
-                                onClick={() => ouvrirModal(appel)}
-                              >
-                                <Plus size={15} />
-                                Ajouter un critère
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-
-                        {/* DETAIL DES CRITERES */}
-
-                        {ouvert && (
+                      return (
+                        <Fragment key={id}>
                           <tr>
-                            <td colSpan="6" className="cr-detail">
-                              <h4 className="cr-section-title">
-                                <ClipboardList size={18} />
-                                Critères de{" "}
-                                {appel.reference || `AO-${id}`}
-                              </h4>
+                            <td>
+                              <button
+                                type="button"
+                                className={`cr-expand ${ouvert ? "open" : ""}`}
+                                onClick={() => setOuverts((p) => ({ ...p, [id]: !p[id] }))}
+                                title="Afficher les critères"
+                              >
+                                <ChevronDown size={17} />
+                              </button>
+                            </td>
 
-                              {grille.liste.length === 0 ? (
-                                <div className="cr-empty">
-                                  Aucun critère enregistré pour cet appel
-                                  d'offres. Cliquez sur « Ajouter un
-                                  critère ».
+                            <td className="spat-mono spat-ref">{appel.reference || `AO-${id}`}</td>
+
+                            <td className="spat-cell-title">
+                              <strong>{appel.objet}</strong>
+                              <small>{appel.lieuExecution || "Lieu non renseigné"}</small>
+                            </td>
+
+                            <td>{formatDate(appel.dateLimiteDepot)}</td>
+
+                            <td>
+                              <div className="cr-gauge">
+                                <div className="cr-gauge-head">
+                                  <strong>{formatPoints(grille.total)} / 20 pts</strong>
+                                  <span>{grille.liste.length} critère(s)</span>
                                 </div>
-                              ) : (
-                                <>
-                                  <div className="cr-detail-grid">
-                                    {grille.liste.map((critere, index) => (
-                                      <div
-                                        className="cr-criterion"
-                                        key={critere.idAppelOffreCritere}
-                                      >
-                                        <div className="cr-criterion-top">
-                                          <div className="cr-criterion-name">
-                                            <span className="cr-number">
-                                              {index + 1}
-                                            </span>
+                                {jauge(grille.total, grille.etat)}
+                                <span className={`cr-chip ${grille.etat}`}>{libelleEtat[grille.etat]}</span>
+                              </div>
+                            </td>
 
-                                            <div>
-                                              <strong>
-                                                {critere.nomCritere ||
-                                                  "Critère sans nom"}
-                                              </strong>
+                            <td>
+                              <div className="spat-row-actions">
+                                <button
+                                  type="button"
+                                  className="spat-icon-button spat-edit-button"
+                                  title="Afficher les critères"
+                                  onClick={() => setOuverts((p) => ({ ...p, [id]: true }))}
+                                >
+                                  <Eye size={16} />
+                                </button>
 
-                                              {critere.descriptionCritere && (
-                                                <p>
-                                                  {critere.descriptionCritere}
-                                                </p>
-                                              )}
-                                            </div>
-                                          </div>
-
-                                          <span className="cr-points">
-                                            {formatPoints(
-                                              critere.ponderation
-                                            )}{" "}
-                                            pts
-                                          </span>
-                                        </div>
-
-                                        <div
-                                          className="cr-actions"
-                                          style={{ marginTop: 12 }}
-                                        >
-                                          <button
-                                            type="button"
-                                            className="cr-btn danger"
-                                            disabled={
-                                              deletingId !== null ||
-                                              saving
-                                            }
-                                            onClick={() =>
-                                              supprimerCritere(critere)
-                                            }
-                                          >
-                                            {deletingId ===
-                                            critere.idAppelOffreCritere ? (
-                                              <RefreshCw
-                                                size={14}
-                                                className="cr-spin"
-                                              />
-                                            ) : (
-                                              <Trash2 size={14} />
-                                            )}
-                                            Supprimer
-                                          </button>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-
-                                  <div className="cr-detail-footer">
-                                    <span>
-                                      Les points sont répartis entre les
-                                      critères de cet appel d'offres.
-                                    </span>
-
-                                    <strong>
-                                      Total : {formatPoints(grille.total)} /
-                                      20 points
-                                    </strong>
-                                  </div>
-                                </>
-                              )}
+                                <button type="button" className="spat-button spat-button-primary spat-button-sm" onClick={() => ouvrirModal(appel)}>
+                                  <Plus size={15} /> Ajouter un critère
+                                </button>
+                              </div>
                             </td>
                           </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
 
-                  {appelsFiltres.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan="6"
-                        className="resp-empty-table"
-                      >
-                        {appelsPublies.length === 0
-                          ? "Aucun appel d'offres publié. Publiez d'abord un appel d'offres."
-                          : "Aucun résultat trouvé."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                          {ouvert && (
+                            <tr>
+                              <td colSpan="6" className="cr-detail">
+                                <h4 className="cr-section-title" style={{ marginTop: 0 }}>
+                                  <ClipboardList size={18} /> Critères de {appel.reference || `AO-${id}`}
+                                </h4>
+
+                                {grille.liste.length === 0 ? (
+                                  <div className="cr-empty">
+                                    Aucun critère enregistré pour cet appel d'offres. Cliquez sur « Ajouter un critère ».
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="cr-detail-grid">{grille.liste.map(carteCritere)}</div>
+
+                                    <div className="cr-detail-footer">
+                                      <span>Les points sont répartis entre les critères de cet appel d'offres.</span>
+                                      <strong>Total : {formatPoints(grille.total)} / 20 points</strong>
+                                    </div>
+                                  </>
+                                )}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+
+                    {appelsFiltres.length === 0 && (
+                      <tr>
+                        <td colSpan="6">
+                          <div className="spat-empty">
+                            <Search size={30} />
+                            <strong>{appelsPublies.length === 0 ? "Aucun appel d'offres publié" : "Aucun résultat trouvé"}</strong>
+                            <p>{appelsPublies.length === 0 ? "Publiez d'abord un appel d'offres." : "Modifiez la recherche ou le filtre."}</p>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           </div>
-        </section>
 
-        <footer className="resp-footer">
-          <span>
-            © {maintenant ? maintenant.getFullYear() : ""} SPAT -
-            Port de Toamasina
-          </span>
-          <span>Plateforme de gestion des appels d'offres</span>
-        </footer>
+          <footer className="spat-footer">
+            <span>© {annee} SPAT - Port de Toamasina</span>
+            <span>Plateforme de gestion des appels d'offres</span>
+          </footer>
+        </section>
       </main>
 
-      {/* ===================================================
-          MODAL CREATION CRITERE
-      =================================================== */}
-
+      {/* ===================== MODALE CRÉATION CRITÈRE ===================== */}
       {appelModal && (
-        <div
-          className="resp-modal-overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) fermerModal();
-          }}
-        >
-          <div
-            className="resp-modal resp-large-modal"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="resp-modal-header">
+        <div className="spat-modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) fermerModal(); }}>
+          <section className="spat-modal spat-modal-lg pg" role="dialog" aria-modal="true">
+            <div className="spat-modal-heading">
               <div>
-                <span className="resp-modal-kicker">
-                  GRILLE D'ÉVALUATION
-                </span>
-
+                <span className="spat-modal-kicker">GRILLE D'ÉVALUATION</span>
                 <h2>Ajouter un critère d'évaluation</h2>
-
-                <p>
-                  Ajoutez les critères et répartissez les points sur
-                  un total de 20.
-                </p>
+                <p className="spat-muted">Ajoutez les critères et répartissez les points sur un total de 20.</p>
               </div>
-
-              <button
-                className="resp-modal-close"
-                type="button"
-                onClick={fermerModal}
-                disabled={saving || deletingId !== null}
-              >
-                <X size={21} />
+              <button type="button" className="spat-icon-button" onClick={fermerModal} disabled={saving || deletingId !== null}>
+                <X size={19} />
               </button>
             </div>
 
-            <div className="cr-modal-content">
-              {/* APPEL SELECTIONNE */}
+            <div className="cr-modal-appel">
+              <b>{appelModal.reference || `AO-${appelModal.idAppelOffre}`}</b>
+              <h3>{appelModal.objet}</h3>
+              <span>Date limite : {formatDate(appelModal.dateLimiteDepot)}</span>
 
-              <div className="cr-modal-appel">
-                <b>
-                  {appelModal.reference ||
-                    `AO-${appelModal.idAppelOffre}`}
-                </b>
-
-                <h3>{appelModal.objet}</h3>
-
-                <span>
-                  Date limite : {formatDate(appelModal.dateLimiteDepot)}
-                </span>
-
-                <div className="cr-modal-total">
-                  <div className="cr-gauge-head">
-                    <strong>
-                      {formatPoints(grilleModal.total)} / 20 points
-                      utilisés
-                    </strong>
-
-                    <span>
-                      {formatPoints(pointsDisponibles)} point(s)
-                      disponible(s)
-                    </span>
-                  </div>
-
-                  <div className="cr-track">
-                    <div
-                      className="cr-fill"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (grilleModal.total / TOTAL_POINTS) * 100
-                        )}%`,
-                        background: couleurJauge(grilleModal.etat),
-                      }}
-                    />
-                  </div>
+              <div className="cr-modal-total">
+                <div className="cr-gauge-head">
+                  <strong>{formatPoints(grilleModal.total)} / 20 points utilisés</strong>
+                  <span>{formatPoints(pointsDisponibles)} point(s) disponible(s)</span>
                 </div>
-              </div>
-
-              {/* MESSAGES */}
-
-              {modalError && (
-                <div className="cr-modal-error" role="alert">
-                  <AlertTriangle size={17} />
-                  <span>{modalError}</span>
-                </div>
-              )}
-
-              {modalSuccess && (
-                <div className="cr-modal-success" role="status">
-                  <CheckCircle2 size={17} />
-                  <span>{modalSuccess}</span>
-                </div>
-              )}
-
-              {/* FORMULAIRE */}
-
-              {pointsDisponibles > 0.005 ? (
-                <form onSubmit={enregistrerCritere}>
-                  <div className="cr-form-grid">
-                    <div className="cr-field">
-                      <label htmlFor="nomCritere">
-                        Nom du critère *
-                      </label>
-
-                      <input
-                        id="nomCritere"
-                        type="text"
-                        value={form.nomCritere}
-                        onChange={(e) =>
-                          modifierChamp("nomCritere", e.target.value)
-                        }
-                        placeholder="Ex. CV, Fiche technique..."
-                        maxLength={150}
-                        required
-                        disabled={saving}
-                      />
-                    </div>
-
-                    <div className="cr-field">
-                      <label htmlFor="ponderation">
-                        Points attribués *
-                      </label>
-
-                      <input
-                        id="ponderation"
-                        type="number"
-                        min="0.01"
-                        max={pointsDisponibles}
-                        step="0.01"
-                        value={form.ponderation}
-                        onChange={(e) =>
-                          modifierChamp("ponderation", e.target.value)
-                        }
-                        placeholder="Ex. 9"
-                        required
-                        disabled={saving}
-                      />
-
-                      <small>
-                        Maximum disponible :{" "}
-                        {formatPoints(pointsDisponibles)} points
-                      </small>
-                    </div>
-
-                    <div className="cr-field full">
-                      <label htmlFor="descriptionCritere">
-                        Description du critère
-                      </label>
-
-                      <textarea
-                        id="descriptionCritere"
-                        rows={3}
-                        value={form.description}
-                        onChange={(e) =>
-                          modifierChamp("description", e.target.value)
-                        }
-                        placeholder="Description ou indications pour l'évaluateur..."
-                        disabled={saving}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="cr-modal-actions">
-                    <button
-                      type="button"
-                      className="cr-btn secondary"
-                      onClick={() => {
-                        setForm(FORM_VIDE);
-                        setModalError("");
-                        setModalSuccess("");
-                      }}
-                      disabled={saving}
-                    >
-                      Effacer
-                    </button>
-
-                    <button
-                      type="submit"
-                      className="cr-btn primary"
-                      disabled={saving}
-                    >
-                      {saving ? (
-                        <>
-                          <RefreshCw
-                            size={16}
-                            className="cr-spin"
-                          />
-                          Enregistrement...
-                        </>
-                      ) : (
-                        <>
-                          <Save size={16} />
-                          Enregistrer le critère
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div className="cr-modal-success">
-                  <CheckCircle2 size={18} />
-                  <span>
-                    Le total de 20 points est atteint. La grille
-                    d'évaluation est complète.
-                  </span>
-                </div>
-              )}
-
-              {/* LISTE DES CRITERES DEJA ENREGISTRES */}
-
-              <h3 className="cr-section-title">
-                <ClipboardList size={18} />
-                Critères enregistrés
-                <span>{grilleModal.liste.length}</span>
-              </h3>
-
-              {grilleModal.liste.length === 0 ? (
-                <div className="cr-empty">
-                  Aucun critère enregistré pour le moment.
-                </div>
-              ) : (
-                <div className="cr-detail-grid">
-                  {grilleModal.liste.map((critere, index) => (
-                    <div
-                      className="cr-criterion"
-                      key={critere.idAppelOffreCritere}
-                    >
-                      <div className="cr-criterion-top">
-                        <div className="cr-criterion-name">
-                          <span className="cr-number">
-                            {index + 1}
-                          </span>
-
-                          <div>
-                            <strong>{critere.nomCritere}</strong>
-
-                            {critere.descriptionCritere && (
-                              <p>{critere.descriptionCritere}</p>
-                            )}
-                          </div>
-                        </div>
-
-                        <span className="cr-points">
-                          {formatPoints(critere.ponderation)} pts
-                        </span>
-                      </div>
-
-                      <div
-                        className="cr-actions"
-                        style={{ marginTop: 12 }}
-                      >
-                        <button
-                          type="button"
-                          className="cr-btn danger"
-                          disabled={saving || deletingId !== null}
-                          onClick={() => supprimerCritere(critere)}
-                        >
-                          {deletingId ===
-                          critere.idAppelOffreCritere ? (
-                            <RefreshCw
-                              size={14}
-                              className="cr-spin"
-                            />
-                          ) : (
-                            <Trash2 size={14} />
-                          )}
-                          Supprimer
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="cr-detail-footer">
-                <strong>
-                  Total : {formatPoints(grilleModal.total)} / 20
-                  points
-                </strong>
-
-                <span>
-                  {grilleModal.etat === "ok"
-                    ? "Grille complète"
-                    : "Grille en cours de création"}
-                </span>
-              </div>
-
-              <div className="resp-modal-actions">
-                <button
-                  type="button"
-                  className="resp-primary-button"
-                  onClick={fermerModal}
-                  disabled={saving || deletingId !== null}
-                >
-                  <CheckCircle2 size={18} />
-                  Terminer
-                </button>
+                {jauge(grilleModal.total, grilleModal.etat)}
               </div>
             </div>
-          </div>
+
+            {modalError && (
+              <div className="spat-alert spat-alert-error" role="alert">
+                <AlertCircle size={19} /><span>{modalError}</span>
+              </div>
+            )}
+
+            {modalSuccess && (
+              <div className="spat-alert spat-alert-success" role="status">
+                <CheckCircle2 size={19} /><span>{modalSuccess}</span>
+              </div>
+            )}
+
+            {pointsDisponibles > 0.005 ? (
+              <form className="spat-form" onSubmit={enregistrerCritere}>
+                <div className="cr-form-grid">
+                  <label>
+                    Nom du critère *
+                    <input
+                      type="text"
+                      value={form.nomCritere}
+                      onChange={(e) => modifierChamp("nomCritere", e.target.value)}
+                      placeholder="Ex. CV, Fiche technique..."
+                      maxLength={150}
+                      required
+                      disabled={saving}
+                    />
+                  </label>
+
+                  <label>
+                    Points attribués *
+                    <input
+                      type="number"
+                      min="0.01"
+                      max={pointsDisponibles}
+                      step="0.01"
+                      value={form.ponderation}
+                      onChange={(e) => modifierChamp("ponderation", e.target.value)}
+                      placeholder="Ex. 9"
+                      required
+                      disabled={saving}
+                    />
+                    <small>Maximum disponible : {formatPoints(pointsDisponibles)} points</small>
+                  </label>
+
+                  <label className="full">
+                    Description du critère
+                    <textarea
+                      rows={3}
+                      value={form.description}
+                      onChange={(e) => modifierChamp("description", e.target.value)}
+                      placeholder="Description ou indications pour l'évaluateur..."
+                      disabled={saving}
+                    />
+                  </label>
+                </div>
+
+                <div className="spat-modal-footer">
+                  <button
+                    type="button"
+                    className="spat-button spat-button-secondary"
+                    onClick={() => { setForm(FORM_VIDE); setModalError(""); setModalSuccess(""); }}
+                    disabled={saving}
+                  >
+                    Effacer
+                  </button>
+
+                  <button type="submit" className="spat-button spat-button-primary" disabled={saving}>
+                    {saving ? <RefreshCw size={16} className="spat-spin" /> : <Save size={16} />}
+                    {saving ? "Enregistrement..." : "Enregistrer le critère"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="spat-alert spat-alert-success">
+                <CheckCircle2 size={19} />
+                <span>Le total de 20 points est atteint. La grille d'évaluation est complète.</span>
+              </div>
+            )}
+
+            <h3 className="cr-section-title">
+              <ClipboardList size={18} /> Critères enregistrés <span>{grilleModal.liste.length}</span>
+            </h3>
+
+            {grilleModal.liste.length === 0 ? (
+              <div className="cr-empty">Aucun critère enregistré pour le moment.</div>
+            ) : (
+              <div className="cr-detail-grid">{grilleModal.liste.map(carteCritere)}</div>
+            )}
+
+            <div className="cr-detail-footer">
+              <strong>Total : {formatPoints(grilleModal.total)} / 20 points</strong>
+              <span>{grilleModal.etat === "ok" ? "Grille complète" : "Grille en cours de création"}</span>
+            </div>
+
+            <div className="spat-modal-footer">
+              <button type="button" className="spat-button spat-button-primary" onClick={fermerModal} disabled={saving || deletingId !== null}>
+                <CheckCircle2 size={18} /> Terminer
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ===================== CONFIRMATION SUPPRESSION ===================== */}
+      {aSupprimer && (
+        <div className="spat-modal-overlay" style={{ zIndex: 1200 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setASupprimer(null); }}>
+          <section className="spat-modal spat-modal-sm" role="alertdialog" aria-modal="true">
+            <div className="spat-modal-heading">
+              <div>
+                <span className="spat-modal-kicker">CONFIRMATION</span>
+                <h2>Supprimer ce critère ?</h2>
+              </div>
+            </div>
+
+            <p className="spat-confirm-text">« {aSupprimer.nomCritere} » sera supprimé de la grille d'évaluation.</p>
+
+            <div className="spat-modal-footer">
+              <button type="button" className="spat-button spat-button-secondary" onClick={() => setASupprimer(null)}>Retour</button>
+              <button type="button" className="spat-button spat-button-danger" onClick={() => supprimerCritere(aSupprimer)}>Supprimer</button>
+            </div>
+          </section>
         </div>
       )}
     </div>

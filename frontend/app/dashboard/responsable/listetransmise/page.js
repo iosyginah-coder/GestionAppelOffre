@@ -1,44 +1,23 @@
 "use client";
 
+/* EMPLACEMENT : app/dashboard/responsable/listetransmise/page.jsx */
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  FileText,
-  ChartNoAxesCombined,
-  Megaphone,
-  ClipboardList,
-  Inbox,
-  Search,
-  LogOut,
-  Menu,
-  X,
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  CalendarDays,
-  Sun,
-  Moon,
-  ChevronDown,
-  ChevronRight,
-  Filter,
-  Download,
-  Trophy,
-  Medal,
-  UserRound,
-  Building2,
-  Send,
-  Clock,
+  LayoutDashboard, FileText, ChartNoAxesCombined, Megaphone, ClipboardList, Inbox, FileSignature,
+  Activity, Bell, Settings, Menu, X, LogOut, Sun, Moon, ShieldCheck, CheckCircle2, AlertTriangle,
+  AlertCircle, Search, RefreshCw, CalendarDays, ChevronDown, Filter, Download, Trophy, UserRound,
+  Building2, Send, Clock,
 } from "lucide-react";
 
+import "../../../css/admin.css";
 import "../../../css/responsable.css";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
-).replace(/\/$/, "");
-
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/$/, "");
 const THEME_KEY = "spat-responsable-theme";
 const TOTAL_POINTS = 20;
+const PAGE_ACTIVE = "listetransmise";
 
 /* Endpoints du ResponsableClassementController (backend) :
    - GET  /api/classements/responsable                       -> listes transmises par l'évaluateur
@@ -47,22 +26,42 @@ const RECUS_URL = "/api/classements/responsable";
 const publierUrl = (idAppel) => `${RECUS_URL}/appel/${idAppel}/publier`;
 
 const MENU = [
-  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "appels", label: "Appels d'offres", icon: FileText },
-  { id: "publication", label: "Publication", icon: Megaphone },
-  {
-    id: "critereevaluation",
-    label: "Critères d'évaluation",
-    icon: ClipboardList,
-  },
-  { id: "listetransmise", label: "Listes transmises", icon: Inbox },
-  { id: "rapports", label: "Rapports", icon: ChartNoAxesCombined },
+  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, href: "/dashboard/responsable" },
+  { id: "appels", label: "Appels d'offres", icon: FileText, href: "/dashboard/responsable?menu=appels" },
+  { id: "publication", label: "Publication", icon: Megaphone, href: "/dashboard/responsable?menu=publication" },
+  { id: "critereevaluation", label: "Critères d'évaluation", icon: ClipboardList, href: "/dashboard/responsable/critereevaluation" },
+  { id: "listetransmise", label: "Listes transmises", icon: Inbox, href: "/dashboard/responsable/listetransmise" },
+  { id: "contrat", label: "Contrats", icon: FileSignature, href: "/dashboard/responsable/contrat" },
+  { id: "suivi", label: "Suivi des marchés", icon: Activity, href: "/dashboard/responsable/suivimarche" },
+  { id: "rapports", label: "Rapports", icon: ChartNoAxesCombined, href: "/dashboard/responsable?menu=rapports" },
 ];
 
-const ROUTES = {
-  critereevaluation: "/dashboard/responsable/critereevaluation",
-  listetransmise: "/dashboard/responsable/listetransmise",
-};
+const STATUS_TONES = { BROUILLON: "warning", PUBLIE: "info", CLOTURE: "purple", ATTRIBUE: "success", ANNULE: "danger" };
+
+const PAGE_CSS = `
+.pg{--pg-card:#fff;--pg-line:#e3e9f3;--pg-text:#14213d;--pg-soft:#64748b;--pg-bg:#f5f8fd;--pg-track:#e8edf5;color:var(--pg-text)}
+.spat-dark-mode .pg{--pg-card:#151d30;--pg-line:#26324a;--pg-text:#e8eefb;--pg-soft:#93a1bd;--pg-bg:#1b2540;--pg-track:#26324a}
+.lt-group{margin-bottom:18px;overflow:hidden}
+.lt-group-head{display:flex;align-items:flex-start;gap:14px;padding:18px;border-bottom:1px solid var(--pg-line);flex-wrap:wrap}
+.lt-group-title{flex:1;min-width:220px}
+.lt-group-title h3{margin:8px 0 6px;font-size:16px}
+.lt-group-ref{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lt-group-meta{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--pg-soft);font-size:12.5px}
+.lt-group-meta span{display:inline-flex;align-items:center;gap:6px}
+.lt-group-side{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lt-count{padding:5px 11px;border-radius:30px;background:#e6efff;color:#1768e5;font-size:12.5px;font-weight:800}
+.lt-expand{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--pg-line);border-radius:8px;background:var(--pg-card);color:var(--pg-text);cursor:pointer}
+.lt-expand svg{transition:transform .2s;transform:rotate(-90deg)}
+.lt-expand.open svg{transform:rotate(0deg)}
+.lt-rank{display:inline-flex;align-items:center;justify-content:center;min-width:40px;padding:5px 10px;border-radius:30px;background:var(--pg-bg);border:1px solid var(--pg-line);font-weight:800;font-size:13px}
+.lt-rank.top1{background:#fef3c7;border-color:#f5d97a;color:#b45309}
+.lt-rank.top2{background:#e8edf5;border-color:#cbd5e1;color:#475569}
+.lt-rank.top3{background:#ffedd5;border-color:#fdba74;color:#c2410c}
+.lt-gauge{min-width:150px}
+.lt-gauge-head{margin-bottom:6px;font-size:12.5px}
+.lt-track{height:8px;background:var(--pg-track);border-radius:30px;overflow:hidden}
+.lt-fill{height:100%;border-radius:30px;background:#1768e5;transition:width .25s}
+`;
 
 /* =========================================================
    API
@@ -82,13 +81,10 @@ async function apiFetch(endpoint, options = {}) {
       },
     });
   } catch {
-    throw new Error(
-      "Impossible de contacter le backend. Vérifiez que Spring Boot fonctionne sur le port 8080."
-    );
+    throw new Error("Impossible de contacter le backend. Vérifiez que Spring Boot fonctionne sur le port 8080.");
   }
 
   const raw = response.status === 204 ? "" : await response.text();
-
   let data = null;
 
   if (raw) {
@@ -101,19 +97,9 @@ async function apiFetch(endpoint, options = {}) {
 
   if (!response.ok) {
     let message;
-
-    if (response.status === 401) {
-      message = "Votre session a expiré. Veuillez vous reconnecter.";
-    } else if (response.status === 403) {
-      message =
-        "Accès refusé. Seul le Responsable des marchés peut effectuer cette action.";
-    } else {
-      message =
-        data?.message ||
-        data?.detail ||
-        data?.error ||
-        `Erreur serveur (${response.status}).`;
-    }
+    if (response.status === 401) message = "Votre session a expiré. Veuillez vous reconnecter.";
+    else if (response.status === 403) message = data?.message || "Accès refusé. Seul le Responsable des marchés peut effectuer cette action.";
+    else message = data?.message || data?.detail || data?.error || `Erreur serveur (${response.status}).`;
 
     const erreur = new Error(message);
     erreur.status = response.status;
@@ -139,41 +125,22 @@ function versDate(value) {
 
   // Spring peut sérialiser une LocalDateTime sous forme de tableau [a, m, j, h, min, s]
   const date = Array.isArray(value)
-    ? new Date(
-        value[0],
-        (value[1] || 1) - 1,
-        value[2] || 1,
-        value[3] || 0,
-        value[4] || 0,
-        value[5] || 0
-      )
+    ? new Date(value[0], (value[1] || 1) - 1, value[2] || 1, value[3] || 0, value[4] || 0, value[5] || 0)
     : new Date(value);
 
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function formatDate(value) {
-  const date = versDate(value);
-  if (!date) return "—";
-
-  return date.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  const d = versDate(value);
+  return d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
 }
 
 function formatDateHeure(value) {
-  const date = versDate(value);
-  if (!date) return "—";
-
-  return date.toLocaleString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const d = versDate(value);
+  return d
+    ? d.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : "—";
 }
 
 function nombreOuNull(value) {
@@ -184,12 +151,7 @@ function nombreOuNull(value) {
 
 function formatNote(value) {
   const n = nombreOuNull(value);
-  if (n === null) return "—";
-
-  return n.toLocaleString("fr-FR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return n === null ? "—" : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function libelleType(type) {
@@ -199,23 +161,29 @@ function libelleType(type) {
 }
 
 function libelleStatutAppel(statut) {
-  const labels = {
-    BROUILLON: "Brouillon",
-    PUBLIE: "Publié",
-    CLOTURE: "Clôturé",
-    ATTRIBUE: "Attribué",
-    ANNULE: "Annulé",
-  };
-
-  const s = String(statut || "").toUpperCase();
-  return labels[s] || statut || "";
+  const labels = { BROUILLON: "Brouillon", PUBLIE: "Publié", CLOTURE: "Clôturé", ATTRIBUE: "Attribué", ANNULE: "Annulé" };
+  return labels[String(statut || "").toUpperCase()] || statut || "";
 }
 
-/* Transforme la réponse du backend en groupes prêts à afficher.
-   Format reçu :
-   [{ idAppelOffre, reference, objet, publie,
-      soumissionnaires: [{ idOffre, nom, rang, note, decision,
-                           typeSoumissionnaire?, dateTransmission?, evaluateur? }] }] */
+const initiale = (nom) => String(nom || "?").trim().charAt(0).toUpperCase() || "?";
+
+function StatusBadge({ statut, label, tone }) {
+  const t = tone || STATUS_TONES[(statut || "").toUpperCase()] || "neutral";
+  return <span className={`spat-badge spat-badge-${t}`}>{label}</span>;
+}
+
+function StatCard({ icon: Icon, label, value, detail, tone }) {
+  return (
+    <article className={`spat-stat-card ${tone ? `spat-tone-${tone}` : ""}`}>
+      <div className="spat-stat-icon"><Icon size={22} /></div>
+      <span className="spat-stat-label">{label}</span>
+      <strong className="spat-stat-value">{value}</strong>
+      <small className="spat-stat-detail">{detail}</small>
+    </article>
+  );
+}
+
+/* Transforme la réponse du backend en groupes prêts à afficher. */
 function normaliserGroupes(data, appelsParId) {
   return extraireListe(data)
     .filter((g) => g && typeof g === "object")
@@ -223,9 +191,7 @@ function normaliserGroupes(data, appelsParId) {
       const id = Number(g.idAppelOffre);
       const appel = appelsParId.get(id) || null;
 
-      const soumissionnaires = (
-        Array.isArray(g.soumissionnaires) ? g.soumissionnaires : []
-      )
+      const soumissionnaires = (Array.isArray(g.soumissionnaires) ? g.soumissionnaires : [])
         .map((s) => ({
           idOffre: s.idOffre,
           nom: s.nom || (s.idOffre != null ? `Offre n° ${s.idOffre}` : "Soumissionnaire"),
@@ -281,10 +247,7 @@ function telechargerCSV(groupe) {
   const lignes = [
     ["Référence", "Objet", "Rang", "Soumissionnaire", "Type", "Note /20", "État", "Date de transmission"],
     ...groupe.soumissionnaires.map((s) => [
-      groupe.reference,
-      groupe.objet,
-      s.rang ?? "",
-      s.nom,
+      groupe.reference, groupe.objet, s.rang ?? "", s.nom,
       s.type ? libelleType(s.type) : "",
       s.note !== null ? formatNote(s.note) : "",
       s.publie ? "Publié" : "En attente de publication",
@@ -292,10 +255,7 @@ function telechargerCSV(groupe) {
     ]),
   ];
 
-  const csv = lignes
-    .map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";"))
-    .join("\n");
-
+  const csv = lignes.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
@@ -305,7 +265,6 @@ function telechargerCSV(groupe) {
   document.body.appendChild(lien);
   lien.click();
   document.body.removeChild(lien);
-
   URL.revokeObjectURL(url);
 }
 
@@ -325,39 +284,39 @@ export default function ListeTransmisePage() {
   const [publication, setPublication] = useState(null);
 
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   const [search, setSearch] = useState("");
   const [filtreAppel, setFiltreAppel] = useState("");
   const [filtreEtat, setFiltreEtat] = useState("");
   const [fermes, setFermes] = useState({});
+  const [confirmState, setConfirmState] = useState(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [theme, setTheme] = useState("light");
-  const [maintenant, setMaintenant] = useState(null);
+  const [darkMode, setDarkMode] = useState(false);
+  const [themeReady, setThemeReady] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [annee, setAnnee] = useState("");
 
   /* ---------- Thème ---------- */
 
   useEffect(() => {
-    setMaintenant(new Date());
-
+    setAnnee(new Date().getFullYear());
     try {
-      const saved = localStorage.getItem(THEME_KEY);
-      if (saved === "dark" || saved === "light") setTheme(saved);
-    } catch {}
+      setDarkMode(localStorage.getItem(THEME_KEY) === "dark");
+    } catch {
+      setDarkMode(false);
+    }
+    setThemeReady(true);
   }, []);
 
-  const changerTheme = () => {
-    setTheme((previous) => {
-      const next = previous === "light" ? "dark" : "light";
-
-      try {
-        localStorage.setItem(THEME_KEY, next);
-      } catch {}
-
-      return next;
-    });
-  };
+  useEffect(() => {
+    if (!themeReady) return;
+    try {
+      localStorage.setItem(THEME_KEY, darkMode ? "dark" : "light");
+    } catch {}
+  }, [darkMode, themeReady]);
 
   /* ---------- Chargement ---------- */
 
@@ -365,7 +324,6 @@ export default function ListeTransmisePage() {
     async (initial = false) => {
       if (initial) setLoading(true);
       else setRefreshing(true);
-
       setError("");
 
       try {
@@ -391,7 +349,6 @@ export default function ListeTransmisePage() {
           router.replace("/");
           return;
         }
-
         setError(err.message || "Erreur lors du chargement des listes transmises.");
       } finally {
         setLoading(false);
@@ -406,29 +363,23 @@ export default function ListeTransmisePage() {
   }, [chargerDonnees]);
 
   useEffect(() => {
-    if (!success) return undefined;
-
-    const t = setTimeout(() => setSuccess(""), 5000);
+    if (!successMessage) return undefined;
+    const t = setTimeout(() => setSuccessMessage(""), 5000);
     return () => clearTimeout(t);
-  }, [success]);
+  }, [successMessage]);
 
   /* ---------- Données dérivées ---------- */
 
   const appelsParId = useMemo(() => {
     const map = new Map();
-
     appels.forEach((a) => {
       const id = Number(a?.idAppelOffre);
       if (Number.isFinite(id)) map.set(id, a);
     });
-
     return map;
   }, [appels]);
 
-  const groupes = useMemo(
-    () => normaliserGroupes(brut, appelsParId),
-    [brut, appelsParId]
-  );
+  const groupes = useMemo(() => normaliserGroupes(brut, appelsParId), [brut, appelsParId]);
 
   const groupesFiltres = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -443,19 +394,12 @@ export default function ListeTransmisePage() {
       .map((g) => {
         if (!q) return g;
 
-        const texteAppel = `${g.reference} ${g.objet} ${g.lieu}`.toLowerCase();
-
         // Si la recherche correspond à l'appel, on garde toute sa liste ;
         // sinon on ne garde que les soumissionnaires correspondants.
-        if (texteAppel.includes(q)) return g;
+        if (`${g.reference} ${g.objet} ${g.lieu}`.toLowerCase().includes(q)) return g;
 
-        const correspondants = g.soumissionnaires.filter((s) =>
-          s.nom.toLowerCase().includes(q)
-        );
-
-        return correspondants.length > 0
-          ? { ...g, soumissionnaires: correspondants }
-          : null;
+        const correspondants = g.soumissionnaires.filter((s) => s.nom.toLowerCase().includes(q));
+        return correspondants.length > 0 ? { ...g, soumissionnaires: correspondants } : null;
       })
       .filter(Boolean);
   }, [groupes, search, filtreAppel, filtreEtat]);
@@ -463,65 +407,55 @@ export default function ListeTransmisePage() {
   const stats = useMemo(() => {
     const total = groupes.reduce((n, g) => n + g.soumissionnaires.length, 0);
     const publies = groupes.filter((g) => g.publie).length;
-
-    return {
-      appels: groupes.length,
-      soumissionnaires: total,
-      enAttente: groupes.length - publies,
-      publies,
-    };
+    return { appels: groupes.length, soumissionnaires: total, enAttente: groupes.length - publies, publies };
   }, [groupes]);
 
   /* ---------- Publication d'un appel ---------- */
 
-  const publierAppel = async (g) => {
-    if (publication !== null || g.publie) return;
-
-    const ok = window.confirm(
-      `Publier le résultat de ${g.reference} ?\n\n${g.resteAPublier} soumissionnaire(s) retenu(s) par l'évaluateur seront publiés.`
-    );
-
-    if (!ok) return;
-
+  const lancerPublication = async (g) => {
     setPublication(g.id);
     setError("");
-    setSuccess("");
+    setSuccessMessage("");
 
     try {
       const res = await apiFetch(publierUrl(g.id), { method: "POST" });
-
-      setSuccess(
-        res?.message || `Le résultat de ${g.reference} a été publié.`
-      );
-
+      setSuccessMessage(res?.message || `Le résultat de ${g.reference} a été publié.`);
       await chargerDonnees(false);
     } catch (err) {
       if (err?.status === 401) {
         router.replace("/");
         return;
       }
-
       setError(err.message || "Publication impossible.");
     } finally {
       setPublication(null);
     }
   };
 
+  const publierAppel = (g) => {
+    if (publication !== null || g.publie) return;
+
+    setConfirmState({
+      title: "Publier le résultat ?",
+      message: `${g.reference} : ${g.resteAPublier} soumissionnaire(s) retenu(s) par l'évaluateur seront publiés.`,
+      confirmLabel: "Publier",
+      onConfirm: () => lancerPublication(g),
+    });
+  };
+
   /* ---------- Navigation ---------- */
 
-  const allerVers = (id) => {
+  const naviguer = (item) => {
     setSidebarOpen(false);
-
-    if (id === "listetransmise") return;
-
-    router.push(ROUTES[id] || "/dashboard/responsable");
+    setNotificationOpen(false);
+    if (item.id === PAGE_ACTIVE) return;
+    router.push(item.href);
   };
 
   const deconnexion = async () => {
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
     } catch {}
-
     router.replace("/");
   };
 
@@ -529,761 +463,423 @@ export default function ListeTransmisePage() {
 
   if (loading) {
     return (
-      <div className="resp-loading-screen">
-        <div className="resp-loader"></div>
-        <p>Chargement des listes transmises...</p>
+      <div className="spat-loading">
+        <RefreshCw size={24} className="spat-spin" />
+        Chargement des listes transmises...
       </div>
     );
   }
 
-  const annee = maintenant ? maintenant.getFullYear() : "";
+  const nomComplet = user?.nomComplet || "Responsable";
 
   return (
-    <div className={`resp-app lt-page ${theme === "dark" ? "dark" : ""}`}>
+    <div
+      className={`spat-admin ${darkMode ? "spat-dark-mode" : ""}`}
+      onClick={(event) => {
+        if (!event.target.closest(".spat-settings-wrapper")) setSettingsOpen(false);
+        if (!event.target.closest(".spat-notification-wrapper")) setNotificationOpen(false);
+      }}
+    >
       <style>{PAGE_CSS}</style>
 
-      {/* SIDEBAR */}
+      {sidebarOpen && (
+        <button type="button" className="spat-sidebar-overlay" aria-label="Fermer le menu" onClick={() => setSidebarOpen(false)} />
+      )}
 
-      <aside className={`resp-sidebar ${sidebarOpen ? "open" : ""}`}>
-        <div className="resp-brand">
-          <div className="resp-brand-logo">
-            <img
-              src="/spat.png"
-              alt="Logo SPAT"
-              style={{ width: 48, height: 48, objectFit: "contain" }}
-            />
-          </div>
-
-          <div>
-            <h2>SPAT</h2>
+      {/* ===================== SIDEBAR ===================== */}
+      <aside className={`spat-sidebar ${sidebarOpen ? "spat-sidebar-open" : ""}`}>
+        <div className="spat-brand">
+          <div className="spat-brand-logo"><img src="/spat.png" alt="Logo SPAT" /></div>
+          <div className="spat-brand-text">
+            <strong>SPAT</strong>
             <span>Port de Toamasina</span>
           </div>
-
-          <button
-            className="resp-close-sidebar"
-            onClick={() => setSidebarOpen(false)}
-            type="button"
-          >
+          <button type="button" className="spat-mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Fermer">
             <X size={21} />
           </button>
         </div>
 
-        <div className="resp-profile-mini">
-          <div className="resp-avatar">
-            {(user?.nomComplet || "R").charAt(0).toUpperCase()}
-          </div>
+        <div className="spat-sidebar-caption">MENU PRINCIPAL</div>
 
-          <div className="resp-profile-info">
-            <strong>{user?.nomComplet || "Responsable"}</strong>
-            <span>Responsable des marchés</span>
-          </div>
-
-          <span className="resp-online"></span>
-        </div>
-
-        <div className="resp-menu-title">MENU PRINCIPAL</div>
-
-        <nav className="resp-navigation">
+        <nav className="spat-nav">
           {MENU.map((item) => {
             const Icon = item.icon;
-            const actif = item.id === "listetransmise";
-
             return (
               <button
-                key={item.id}
                 type="button"
-                className={`resp-nav-item ${actif ? "active" : ""}`}
-                onClick={() => allerVers(item.id)}
+                key={item.id}
+                className={`spat-nav-item ${PAGE_ACTIVE === item.id ? "spat-nav-active" : ""}`}
+                onClick={() => naviguer(item)}
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
-
                 {item.id === "listetransmise" && stats.enAttente > 0 && (
-                  <span className="rx-badge-count">{stats.enAttente}</span>
+                  <span className="spat-nav-badge">{stats.enAttente}</span>
                 )}
-
-                {actif && <ChevronRight size={17} className="resp-nav-arrow" />}
               </button>
             );
           })}
         </nav>
 
-        <div className="resp-sidebar-bottom">
-          <div className="resp-sidebar-help">
-            <strong>Besoin d'aide ?</strong>
-            <p>Contactez votre administrateur SPAT pour toute assistance.</p>
+        <div className="spat-sidebar-bottom">
+          <div className="spat-sidebar-help">
+            <ShieldCheck size={22} />
+            <div>
+              <strong>Espace sécurisé</strong>
+              <span>Responsable des marchés</span>
+            </div>
           </div>
-
-          <button className="resp-logout" onClick={deconnexion} type="button">
-            <LogOut size={19} />
-            <span>Déconnexion</span>
-          </button>
         </div>
       </aside>
 
-      {sidebarOpen && (
-        <div className="resp-overlay" onClick={() => setSidebarOpen(false)} />
-      )}
-
-      {/* CONTENU PRINCIPAL */}
-
-      <main className="resp-main">
-        <header className="resp-header">
-          <div className="resp-header-left">
-            <button
-              className="resp-mobile-menu"
-              onClick={() => setSidebarOpen(true)}
-              type="button"
-            >
-              <Menu size={23} />
+      {/* ===================== PRINCIPAL ===================== */}
+      <main className="spat-main">
+        <header className="spat-navbar">
+          <div className="spat-navbar-left">
+            <button type="button" className="spat-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Ouvrir le menu">
+              <Menu size={22} />
             </button>
-
             <div>
-              <span className="resp-breadcrumb">
-                SPAT <ChevronRight size={13} /> Responsable
-              </span>
-
+              <div className="spat-breadcrumb">SPAT / Responsable</div>
               <h1>Listes transmises</h1>
             </div>
           </div>
 
-          <div className="resp-header-right">
-            <div className="resp-header-date">
-              <CalendarDays size={16} />
+          <div className="spat-navbar-right">
+            <div className="spat-notification-wrapper">
+              <button
+                type="button"
+                className="spat-notification-button"
+                aria-label="Notifications"
+                onClick={() => { setNotificationOpen((v) => !v); setSettingsOpen(false); }}
+              >
+                <Bell size={20} />
+                {stats.enAttente > 0 && <span className="spat-notification-dot" />}
+              </button>
 
-              {maintenant
-                ? maintenant.toLocaleDateString("fr-FR", {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })
-                : ""}
+              {notificationOpen && (
+                <div className="spat-notification-panel">
+                  <div className="spat-notification-heading">
+                    <strong>Notifications ({stats.enAttente})</strong>
+                    <button type="button" onClick={() => setNotificationOpen(false)} aria-label="Fermer"><X size={16} /></button>
+                  </div>
+
+                  {stats.enAttente === 0 ? (
+                    <div className="spat-notification-empty">
+                      <CheckCircle2 size={21} />
+                      <p>Aucune nouvelle notification.</p>
+                    </div>
+                  ) : (
+                    <div className="spat-notification-list">
+                      <div className="spat-notification-item">
+                        <div className="spat-notification-icon"><AlertTriangle size={18} /></div>
+                        <div className="spat-notification-body">
+                          <strong>Résultats à publier</strong>
+                          <p>{stats.enAttente} liste(s) transmise(s) attendent votre décision.</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <button type="button" className="spat-notification-footer" onClick={() => setNotificationOpen(false)}>
+                    Fermer
+                  </button>
+                </div>
+              )}
             </div>
 
-            <button
-              className="resp-icon-button"
-              onClick={changerTheme}
-              title="Changer le thème"
-              type="button"
-            >
-              {theme === "light" ? <Moon size={20} /> : <Sun size={20} />}
-            </button>
+            <div className="spat-settings-wrapper">
+              <button
+                type="button"
+                className="spat-settings-button"
+                aria-label="Paramètres"
+                onClick={() => { setSettingsOpen((v) => !v); setNotificationOpen(false); }}
+              >
+                <Settings size={20} />
+              </button>
 
-            <div className="resp-header-user">
-              <div className="resp-avatar resp-avatar-small">
-                {(user?.nomComplet || "R").charAt(0).toUpperCase()}
-              </div>
+              {settingsOpen && (
+                <div className="spat-settings-menu">
+                  <div className="spat-settings-title">
+                    <div className="spat-avatar">{initiale(nomComplet)}</div>
+                    <div>
+                      <strong>{nomComplet}</strong>
+                      <span>Responsable des marchés</span>
+                    </div>
+                  </div>
 
-              <div>
-                <strong>{user?.nomComplet || "Responsable"}</strong>
+                  <div className="spat-settings-divider" />
+
+                  <button
+                    type="button"
+                    className="spat-settings-item spat-theme-toggle"
+                    role="switch"
+                    aria-checked={darkMode}
+                    aria-label="Activer ou désactiver le mode sombre"
+                    onClick={() => setDarkMode((v) => !v)}
+                  >
+                    {darkMode ? <Moon size={18} /> : <Sun size={18} />}
+                    <span>Mode sombre</span>
+                    <span className={`spat-switch ${darkMode ? "spat-switch-on" : ""}`}>
+                      <span className="spat-switch-thumb" />
+                    </span>
+                  </button>
+
+                  <div className="spat-settings-divider" />
+
+                  <button type="button" className="spat-settings-item spat-settings-logout" onClick={deconnexion}>
+                    <LogOut size={18} />
+                    <span>Déconnexion</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="spat-profile">
+              <div className="spat-avatar">{initiale(nomComplet)}</div>
+              <div className="spat-profile-info">
+                <strong>{nomComplet}</strong>
                 <span>Responsable des marchés</span>
               </div>
             </div>
           </div>
         </header>
 
-        {/* ALERTES */}
+        <section className="spat-content">
+          {error && (
+            <div className="spat-alert spat-alert-error" role="alert">
+              <AlertCircle size={19} />
+              <span>{error}</span>
+              <button type="button" onClick={() => setError("")}><X size={17} /></button>
+            </div>
+          )}
 
-        {error && (
-          <div className="resp-alert resp-alert-error">
-            <AlertTriangle size={18} />
-            <span>{error}</span>
+          {successMessage && (
+            <div className="spat-alert spat-alert-success" role="status">
+              <CheckCircle2 size={19} />
+              <span>{successMessage}</span>
+              <button type="button" onClick={() => setSuccessMessage("")}><X size={17} /></button>
+            </div>
+          )}
 
-            <button type="button" onClick={() => setError("")}>
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        {success && (
-          <div className="resp-alert resp-alert-success">
-            <CheckCircle2 size={18} />
-            <span>{success}</span>
-
-            <button type="button" onClick={() => setSuccess("")}>
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        <section className="resp-content">
-          <div className="resp-page-intro">
+          <div className="spat-page-toolbar">
             <div>
               <h2>Listes transmises par l'évaluateur</h2>
-              <p>
-                Pour chaque appel d'offres, retrouvez les soumissionnaires
-                classés et retenus par l'évaluateur, puis publiez le résultat.
-              </p>
+              <p>Pour chaque appel d'offres, retrouvez les soumissionnaires classés et retenus, puis publiez le résultat.</p>
             </div>
-
-            <button
-              className="resp-refresh-button"
-              type="button"
-              onClick={() => chargerDonnees(false)}
-              disabled={refreshing}
-            >
-              <RefreshCw size={16} className={refreshing ? "lt-spin" : ""} />
-              Actualiser
-            </button>
+            <div className="spat-tools-right">
+              <button type="button" className="spat-button spat-button-secondary" onClick={() => chargerDonnees(false)} disabled={refreshing}>
+                <RefreshCw size={16} className={refreshing ? "spat-spin" : ""} /> Actualiser
+              </button>
+            </div>
           </div>
 
-          {/* STATISTIQUES */}
+          <div className="pg">
+            {/* STATISTIQUES */}
+            <div className="spat-stats-grid">
+              <StatCard icon={Inbox} label="Appels d'offres reçus" value={stats.appels} detail="Listes transmises par l'évaluateur" />
+              <StatCard icon={Trophy} tone="success" label="Soumissionnaires retenus" value={stats.soumissionnaires} detail="Toutes listes confondues" />
+              <StatCard icon={Clock} tone="warning" label="À publier" value={stats.enAttente} detail="En attente de votre décision" />
+              <StatCard icon={CheckCircle2} label="Résultats publiés" value={stats.publies} detail="Appels dont la liste est publiée" />
+            </div>
 
-          <div className="resp-stats-grid">
-            {[
-              {
-                c: "blue",
-                icon: Inbox,
-                v: stats.appels,
-                l: "Appels d'offres reçus",
-                f: "Listes transmises par l'évaluateur",
-              },
-              {
-                c: "green",
-                icon: Trophy,
-                v: stats.soumissionnaires,
-                l: "Soumissionnaires retenus",
-                f: "Toutes listes confondues",
-              },
-              {
-                c: "orange",
-                icon: Clock,
-                v: stats.enAttente,
-                l: "À publier",
-                f: "Appels en attente de votre décision",
-              },
-              {
-                c: "purple",
-                icon: CheckCircle2,
-                v: stats.publies,
-                l: "Résultats publiés",
-                f: "Appels dont la liste est publiée",
-              },
-            ].map(({ c, icon: Icon, v, l, f }) => (
-              <div className={`resp-stat-card ${c}`} key={l}>
-                <div className="resp-stat-top">
-                  <div className="resp-stat-icon">
-                    <Icon size={23} />
-                  </div>
+            {/* RECHERCHE + FILTRES */}
+            <section className="spat-panel" style={{ marginBottom: 18 }}>
+              <div className="spat-table-tools">
+                <div className="spat-search">
+                  <Search size={18} />
+                  <input
+                    type="search"
+                    placeholder="Rechercher par référence, objet, soumissionnaire..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
                 </div>
 
-                <div className="resp-stat-value">{v}</div>
-                <div className="resp-stat-label">{l}</div>
-                <div className="resp-stat-footer">{f}</div>
+                <div className="spat-tools-right">
+                  <label className="spat-select">
+                    <Filter size={17} />
+                    <select value={filtreAppel} onChange={(e) => setFiltreAppel(e.target.value)}>
+                      <option value="">Tous les appels d'offres</option>
+                      {groupes.map((g) => (
+                        <option key={g.id} value={String(g.id)}>{g.reference} — {g.objet}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="spat-select">
+                    <Filter size={17} />
+                    <select value={filtreEtat} onChange={(e) => setFiltreEtat(e.target.value)}>
+                      <option value="">Tous les états</option>
+                      <option value="attente">À publier</option>
+                      <option value="publie">Publiés</option>
+                    </select>
+                  </label>
+                </div>
               </div>
-            ))}
-          </div>
+            </section>
 
-          {/* RECHERCHE + FILTRES */}
+            {/* LISTES PAR APPEL D'OFFRES */}
+            {groupesFiltres.length === 0 ? (
+              <section className="spat-panel">
+                <div className="spat-empty">
+                  <Inbox size={32} />
+                  <strong>{groupes.length === 0 ? "Aucune liste transmise pour le moment" : "Aucun résultat trouvé"}</strong>
+                  <p>
+                    {groupes.length === 0
+                      ? "Dès que l'évaluateur transmettra la sélection d'un appel d'offres, elle apparaîtra ici."
+                      : "Modifiez votre recherche ou vos filtres."}
+                  </p>
+                </div>
+              </section>
+            ) : (
+              groupesFiltres.map((g) => {
+                const ouvert = !fermes[g.id];
+                const enCours = publication === g.id;
 
-          <div className="resp-filter-panel">
-            <div className="resp-search-box">
-              <Search size={19} />
-
-              <input
-                type="search"
-                placeholder="Rechercher par référence, objet, soumissionnaire..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-
-            <div className="resp-select-filter">
-              <Filter size={17} />
-
-              <select
-                value={filtreAppel}
-                onChange={(e) => setFiltreAppel(e.target.value)}
-              >
-                <option value="">Tous les appels d'offres</option>
-
-                {groupes.map((g) => (
-                  <option key={g.id} value={String(g.id)}>
-                    {g.reference} — {g.objet}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="resp-select-filter">
-              <Filter size={17} />
-
-              <select
-                value={filtreEtat}
-                onChange={(e) => setFiltreEtat(e.target.value)}
-              >
-                <option value="">Tous les états</option>
-                <option value="attente">À publier</option>
-                <option value="publie">Publiés</option>
-              </select>
-            </div>
-          </div>
-
-          {/* LISTES PAR APPEL D'OFFRES */}
-
-          {groupesFiltres.length === 0 ? (
-            <div className="resp-panel">
-              <div className="lt-empty-state">
-                <Inbox size={40} />
-
-                <strong>
-                  {groupes.length === 0
-                    ? "Aucune liste transmise pour le moment"
-                    : "Aucun résultat trouvé"}
-                </strong>
-
-                <p>
-                  {groupes.length === 0
-                    ? "Dès que l'évaluateur transmettra la sélection d'un appel d'offres, elle apparaîtra ici."
-                    : "Modifiez votre recherche ou vos filtres."}
-                </p>
-              </div>
-            </div>
-          ) : (
-            groupesFiltres.map((g) => {
-              const ouvert = !fermes[g.id];
-              const enCours = publication === g.id;
-
-              return (
-                <div className="resp-panel lt-group" key={g.id}>
-                  <div className="lt-group-head">
-                    <button
-                      type="button"
-                      className={`lt-expand ${ouvert ? "open" : ""}`}
-                      onClick={() =>
-                        setFermes((previous) => ({
-                          ...previous,
-                          [g.id]: !previous[g.id],
-                        }))
-                      }
-                      title={ouvert ? "Masquer la liste" : "Afficher la liste"}
-                    >
-                      <ChevronDown size={17} />
-                    </button>
-
-                    <div className="lt-group-title">
-                      <div className="lt-group-ref">
-                        <span className="resp-reference">{g.reference}</span>
-
-                        {g.statutAppel && (
-                          <span className="lt-chip neutral">
-                            {libelleStatutAppel(g.statutAppel)}
-                          </span>
-                        )}
-
-                        {g.publie ? (
-                          <span className="lt-chip ok">
-                            <CheckCircle2 size={13} />
-                            Résultat publié
-                          </span>
-                        ) : (
-                          <span className="lt-chip warn">
-                            <Clock size={13} />
-                            À publier
-                          </span>
-                        )}
-                      </div>
-
-                      <h3>{g.objet}</h3>
-
-                      <div className="lt-group-meta">
-                        {g.lieu && (
-                          <span>
-                            <Building2 size={14} />
-                            {g.lieu}
-                          </span>
-                        )}
-
-                        {g.dateLimite && (
-                          <span>
-                            <CalendarDays size={14} />
-                            Limite : {formatDate(g.dateLimite)}
-                          </span>
-                        )}
-
-                        {g.derniereTransmission && (
-                          <span>
-                            <Send size={14} />
-                            Transmise le{" "}
-                            {formatDateHeure(g.derniereTransmission)}
-                          </span>
-                        )}
-
-                        {g.evaluateur && (
-                          <span>
-                            <UserRound size={14} />
-                            {g.evaluateur}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="lt-group-side">
-                      <span className="lt-count">
-                        {g.soumissionnaires.length} soumissionnaire(s)
-                      </span>
-
+                return (
+                  <section className="spat-panel lt-group" key={g.id}>
+                    <div className="lt-group-head">
                       <button
                         type="button"
-                        className="lt-btn secondary"
-                        onClick={() => telechargerCSV(g)}
+                        className={`lt-expand ${ouvert ? "open" : ""}`}
+                        onClick={() => setFermes((p) => ({ ...p, [g.id]: !p[g.id] }))}
+                        title={ouvert ? "Masquer la liste" : "Afficher la liste"}
                       >
-                        <Download size={15} />
-                        Exporter
+                        <ChevronDown size={17} />
                       </button>
 
-                      {!g.publie && (
-                        <button
-                          type="button"
-                          className="lt-btn primary"
-                          disabled={publication !== null}
-                          onClick={() => publierAppel(g)}
-                        >
-                          {enCours ? (
-                            <RefreshCw size={15} className="lt-spin" />
-                          ) : (
-                            <Megaphone size={15} />
-                          )}
-                          Publier le résultat
+                      <div className="lt-group-title">
+                        <div className="lt-group-ref">
+                          <span className="spat-mono spat-ref">{g.reference}</span>
+                          {g.statutAppel && <StatusBadge statut={g.statutAppel} label={libelleStatutAppel(g.statutAppel)} />}
+                          {g.publie
+                            ? <StatusBadge tone="success" label="Résultat publié" />
+                            : <StatusBadge tone="warning" label="À publier" />}
+                        </div>
+
+                        <h3>{g.objet}</h3>
+
+                        <div className="lt-group-meta">
+                          {g.lieu && <span><Building2 size={14} />{g.lieu}</span>}
+                          {g.dateLimite && <span><CalendarDays size={14} />Limite : {formatDate(g.dateLimite)}</span>}
+                          {g.derniereTransmission && <span><Send size={14} />Transmise le {formatDateHeure(g.derniereTransmission)}</span>}
+                          {g.evaluateur && <span><UserRound size={14} />{g.evaluateur}</span>}
+                        </div>
+                      </div>
+
+                      <div className="lt-group-side">
+                        <span className="lt-count">{g.soumissionnaires.length} soumissionnaire(s)</span>
+
+                        <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={() => telechargerCSV(g)}>
+                          <Download size={15} /> Exporter
                         </button>
-                      )}
+
+                        {!g.publie && (
+                          <button
+                            type="button"
+                            className="spat-button spat-button-primary spat-button-sm"
+                            disabled={publication !== null}
+                            onClick={() => publierAppel(g)}
+                          >
+                            {enCours ? <RefreshCw size={15} className="spat-spin" /> : <Megaphone size={15} />}
+                            Publier le résultat
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {ouvert && (
-                    <div className="resp-table-scroll">
-                      <table className="resp-table">
-                        <thead>
-                          <tr>
-                            <th>Soumissionnaire</th>
-                            <th>Type</th>
-                            <th>Note pondérée</th>
-                            <th>État</th>
-                          </tr>
-                        </thead>
+                    {ouvert && (
+                      <div className="spat-table-wrapper">
+                        <table className="spat-table">
+                          <thead>
+                            <tr>
+                              <th>Rang</th>
+                              <th>Soumissionnaire</th>
+                              <th>Type</th>
+                              <th>Note pondérée</th>
+                              <th>État</th>
+                            </tr>
+                          </thead>
 
-                        <tbody>
-                          {g.soumissionnaires.map((s) => {
-                            const pourcentage =
-                              s.note !== null
-                                ? Math.max(
-                                    0,
-                                    Math.min(100, (s.note / TOTAL_POINTS) * 100)
-                                  )
-                                : 0;
+                          <tbody>
+                            {g.soumissionnaires.map((s) => {
+                              const pourcentage = s.note !== null ? Math.max(0, Math.min(100, (s.note / TOTAL_POINTS) * 100)) : 0;
+                              const top = s.rang >= 1 && s.rang <= 3 ? `top${s.rang}` : "";
 
-                            return (
-                              <tr key={`${g.id}-${s.idOffre ?? s.nom}`}>
-        
+                              return (
+                                <tr key={`${g.id}-${s.idOffre ?? s.nom}`}>
+                                  <td><span className={`lt-rank ${top}`}>{s.rang !== null ? s.rang : "—"}</span></td>
 
-                                <td className="resp-object-cell">
-                                  <strong>{s.nom}</strong>
-                                  {s.idOffre != null && (
-                                    <span>Offre n° {s.idOffre}</span>
-                                  )}
-                                </td>
+                                  <td className="spat-cell-title">
+                                    <strong>{s.nom}</strong>
+                                    {s.idOffre != null && <small>Offre n° {s.idOffre}</small>}
+                                  </td>
 
-                                <td>{libelleType(s.type)}</td>
+                                  <td>{libelleType(s.type)}</td>
 
-                                <td>
-                                  <div className="lt-gauge">
-                                    <div className="lt-gauge-head">
-                                      <strong>
-                                        {s.note !== null
-                                          ? `${formatNote(s.note)} / ${TOTAL_POINTS}`
-                                          : "—"}
-                                      </strong>
+                                  <td>
+                                    <div className="lt-gauge">
+                                      <div className="lt-gauge-head">
+                                        <strong>{s.note !== null ? `${formatNote(s.note)} / ${TOTAL_POINTS}` : "—"}</strong>
+                                      </div>
+                                      <div className="lt-track">
+                                        <div className="lt-fill" style={{ width: `${pourcentage}%` }} />
+                                      </div>
                                     </div>
+                                  </td>
 
-                                    <div className="lt-track">
-                                      <div
-                                        className="lt-fill"
-                                        style={{ width: `${pourcentage}%` }}
-                                      />
-                                    </div>
-                                  </div>
-                                </td>
+                                  <td>
+                                    {s.publie
+                                      ? <StatusBadge tone="success" label="Publié" />
+                                      : <StatusBadge tone="warning" label="En attente" />}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                );
+              })
+            )}
+          </div>
 
-                                <td>
-                                  {s.publie ? (
-                                    <span className="lt-chip ok">Publié</span>
-                                  ) : (
-                                    <span className="lt-chip warn">
-                                      En attente
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
+          <footer className="spat-footer">
+            <span>© {annee} SPAT - Port de Toamasina</span>
+            <span>Plateforme de gestion des appels d'offres</span>
+          </footer>
         </section>
-
-        <footer className="resp-footer">
-          <span>© {annee} SPAT - Port de Toamasina</span>
-          <span>Plateforme de gestion des appels d'offres</span>
-        </footer>
       </main>
+
+      {/* ===================== CONFIRMATION ===================== */}
+      {confirmState && (
+        <div className="spat-modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirmState(null); }}>
+          <section className="spat-modal spat-modal-sm" role="alertdialog" aria-modal="true">
+            <div className="spat-modal-heading">
+              <div>
+                <span className="spat-modal-kicker">CONFIRMATION</span>
+                <h2>{confirmState.title}</h2>
+              </div>
+            </div>
+
+            <p className="spat-confirm-text">{confirmState.message}</p>
+
+            <div className="spat-modal-footer">
+              <button type="button" className="spat-button spat-button-secondary" onClick={() => setConfirmState(null)}>Retour</button>
+              <button
+                type="button"
+                className="spat-button spat-button-primary"
+                onClick={() => { const fn = confirmState.onConfirm; setConfirmState(null); fn(); }}
+              >
+                {confirmState.confirmLabel}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
-
-/* =========================================================
-   STYLES DE LA PAGE
-========================================================= */
-
-const PAGE_CSS = `
-.lt-page {
-  --lt-card:#fff;
-  --lt-line:#e3e9f3;
-  --lt-text:#14213d;
-  --lt-soft:#64748b;
-  --lt-bg:#f5f8fd;
-  --lt-track:#e8edf5;
-  color:var(--lt-text);
-}
-
-.lt-page.dark {
-  --lt-card:#151d30;
-  --lt-line:#26324a;
-  --lt-text:#e8eefb;
-  --lt-soft:#93a1bd;
-  --lt-bg:#1b2540;
-  --lt-track:#26324a;
-}
-
-.lt-group {
-  margin-bottom:18px;
-  overflow:hidden;
-}
-
-.lt-group-head {
-  display:flex;
-  align-items:flex-start;
-  gap:14px;
-  padding:18px;
-  border-bottom:1px solid var(--lt-line);
-  flex-wrap:wrap;
-}
-
-.lt-group-title {
-  flex:1;
-  min-width:220px;
-}
-
-.lt-group-title h3 {
-  margin:8px 0 6px;
-  font-size:16px;
-  color:var(--lt-text);
-}
-
-.lt-group-ref {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  flex-wrap:wrap;
-}
-
-.lt-group-meta {
-  display:flex;
-  flex-wrap:wrap;
-  gap:6px 16px;
-  color:var(--lt-soft);
-  font-size:12.5px;
-}
-
-.lt-group-meta span {
-  display:inline-flex;
-  align-items:center;
-  gap:6px;
-}
-
-.lt-group-side {
-  display:flex;
-  align-items:center;
-  gap:10px;
-  flex-wrap:wrap;
-}
-
-.lt-count {
-  padding:5px 11px;
-  border-radius:30px;
-  background:#e6efff;
-  color:#1768e5;
-  font-size:12.5px;
-  font-weight:800;
-}
-
-.lt-expand {
-  flex:none;
-  width:34px;
-  height:34px;
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  border:1px solid var(--lt-line);
-  border-radius:8px;
-  background:var(--lt-card);
-  color:var(--lt-text);
-  cursor:pointer;
-}
-
-.lt-expand svg {
-  transition:transform .2s;
-  transform:rotate(-90deg);
-}
-
-.lt-expand.open svg {
-  transform:rotate(0deg);
-}
-
-.lt-chip {
-  display:inline-flex;
-  align-items:center;
-  gap:5px;
-  padding:4px 10px;
-  border-radius:30px;
-  font-size:12px;
-  font-weight:700;
-}
-
-.lt-chip.ok {
-  background:#dcfce7;
-  color:#15803d;
-}
-
-.lt-chip.warn {
-  background:#fef3c7;
-  color:#b45309;
-}
-
-.lt-chip.neutral {
-  background:var(--lt-bg);
-  color:var(--lt-soft);
-  border:1px solid var(--lt-line);
-}
-
-.lt-btn {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:7px;
-  border:0;
-  border-radius:9px;
-  padding:9px 13px;
-  font-size:13px;
-  font-weight:700;
-  cursor:pointer;
-}
-
-.lt-btn.primary {
-  background:#1768e5;
-  color:white;
-}
-
-.lt-btn.secondary {
-  background:var(--lt-bg);
-  color:var(--lt-text);
-  border:1px solid var(--lt-line);
-}
-
-.lt-btn:disabled {
-  opacity:.5;
-  cursor:not-allowed;
-}
-
-.lt-rank {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:5px;
-  min-width:40px;
-  padding:5px 10px;
-  border-radius:30px;
-  background:var(--lt-bg);
-  border:1px solid var(--lt-line);
-  color:var(--lt-text);
-  font-weight:800;
-  font-size:13px;
-}
-
-.lt-rank.top1 {
-  background:#fef3c7;
-  border-color:#f5d97a;
-  color:#b45309;
-}
-
-.lt-rank.top2 {
-  background:#e8edf5;
-  border-color:#cbd5e1;
-  color:#475569;
-}
-
-.lt-rank.top3 {
-  background:#ffedd5;
-  border-color:#fdba74;
-  color:#c2410c;
-}
-
-.lt-gauge {
-  min-width:150px;
-}
-
-.lt-gauge-head {
-  margin-bottom:6px;
-  font-size:12.5px;
-  color:var(--lt-text);
-}
-
-.lt-track {
-  height:8px;
-  background:var(--lt-track);
-  border-radius:30px;
-  overflow:hidden;
-}
-
-.lt-fill {
-  height:100%;
-  border-radius:30px;
-  background:#1768e5;
-  transition:width .25s;
-}
-
-.lt-empty-state {
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  gap:8px;
-  padding:44px 20px;
-  text-align:center;
-  color:var(--lt-soft);
-}
-
-.lt-empty-state strong {
-  color:var(--lt-text);
-  font-size:16px;
-}
-
-.lt-empty-state p {
-  margin:0;
-  max-width:420px;
-  font-size:13.5px;
-  line-height:1.6;
-}
-
-.lt-spin {
-  animation:ltspin 1s linear infinite;
-}
-
-@keyframes ltspin {
-  to { transform:rotate(360deg); }
-}
-`;

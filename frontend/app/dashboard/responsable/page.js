@@ -5,24 +5,26 @@ import { useRouter } from "next/navigation";
 import {
   LayoutDashboard, FileText, ChartNoAxesCombined, Bell, Search,
   Plus, Pencil, Trash2, Eye, LogOut, Menu, X, RefreshCw, CheckCircle2, Clock,
-  AlertTriangle, Ban, FileCheck, ClipboardList, CalendarDays, Sun, Moon,
-  ChevronDown, ChevronRight, Filter, ArrowUpRight, Building2, TrendingUp,
-  CircleHelp, Send, Download, Megaphone, Check, ImagePlus, Inbox, FileSignature,
+  AlertTriangle, AlertCircle, Ban, FileCheck, ClipboardList, CalendarDays, Sun, Moon,
+  ChevronRight, Filter, ArrowUpRight, Building2, TrendingUp, Send, Download,
+  Megaphone, Check, ImagePlus, Inbox, FileSignature, Settings, ShieldCheck, Save, Activity,
 } from "lucide-react";
 
+// Même design que la page admin : admin.css + compléments
+import "../../css/admin.css";
 import "../../css/responsable.css";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/$/, "");
 
 const MENU = [
-  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "appels", label: "Appels d'offres", icon: FileText },
-  { id: "publication", label: "Publication", icon: Megaphone },
-  { id: "critereevaluation", label: "Critères d'évaluation", icon: ClipboardList },
-  { id: "listetransmise", label: "Listes transmises", icon: Inbox },
-  { id: "contrat", label: "Contrats", icon: FileSignature },
-  { id: "rapports", label: "Rapports", icon: ChartNoAxesCombined },
-
+  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, description: "Vue d'ensemble de votre activité sur les marchés." },
+  { id: "appels", label: "Appels d'offres", icon: FileText, description: "Créez, publiez et suivez les appels d'offres du SPAT." },
+  { id: "publication", label: "Publication", icon: Megaphone, description: "Vérifiez les brouillons puis publiez-les." },
+  { id: "critereevaluation", label: "Critères d'évaluation", icon: ClipboardList, description: "Définir les critères d'évaluation des offres." },
+  { id: "listetransmise", label: "Listes transmises", icon: Inbox, description: "Listes transmises par les évaluateurs." },
+  { id: "contrat", label: "Contrats", icon: FileSignature, description: "Gestion des contrats des marchés attribués." },
+  { id: "suivi", label: "Suivi des marchés", icon: Activity, description: "Suivez l'avancement de chaque marché, de la préparation à l'attribution." },
+  { id: "rapports", label: "Rapports", icon: ChartNoAxesCombined, description: "Vue synthétique des activités des appels d'offres." },
 ];
 
 // La référence est saisie manuellement par le responsable.
@@ -36,11 +38,19 @@ const MAX_PHOTOS = 10;
 const MAX_PHOTO_SIZE = 5 * 1024 * 1024; // 5 Mo
 
 const STATUS_COLORS = {
-  PUBLIE: "#1768e5",
-  BROUILLON: "#f59e0b",
+  PUBLIE: "#0284c7",
+  BROUILLON: "#d97706",
   CLOTURE: "#8b5cf6",
-  ATTRIBUE: "#10b981",
-  ANNULE: "#ef4444",
+  ATTRIBUE: "#16a34a",
+  ANNULE: "#dc2626",
+};
+
+const STATUS_TONES = {
+  BROUILLON: "warning",
+  PUBLIE: "info",
+  CLOTURE: "purple",
+  ATTRIBUE: "success",
+  ANNULE: "danger",
 };
 
 const ACTIONS = {
@@ -85,13 +95,6 @@ function formatDateHeure(value) {
   });
 }
 
-function getStatusClass(status) {
-  const classes = {
-    BROUILLON: "brouillon", PUBLIE: "publie", CLOTURE: "cloture", ATTRIBUE: "attribue", ANNULE: "annule",
-  };
-  return classes[(status || "").toUpperCase()] || "default";
-}
-
 function getStatusLabel(status) {
   const labels = {
     BROUILLON: "Brouillon", PUBLIE: "Publié", CLOTURE: "Clôturé", ATTRIBUE: "Attribué", ANNULE: "Annulé",
@@ -103,6 +106,88 @@ const getDateInputValue = (value) => (value ? String(value).slice(0, 16) : "");
 
 const estEnRetard = (a) =>
   a.statut === "PUBLIE" && a.dateLimiteDepot && new Date(a.dateLimiteDepot) < new Date();
+
+const initiale = (nom) => String(nom || "?").trim().charAt(0).toUpperCase() || "?";
+
+/* ---------- SUIVI DES MARCHÉS ---------- */
+
+const ETAPES = [
+  { id: "BROUILLON", label: "Préparation" },
+  { id: "PUBLIE", label: "Publié" },
+  { id: "CLOTURE", label: "Clôturé" },
+  { id: "ATTRIBUE", label: "Attribué" },
+];
+
+const statutDe = (a) => String(a?.statut || "").toUpperCase();
+
+const enRetardSuivi = (a) => {
+  if (statutDe(a) !== "PUBLIE" || !a.dateLimiteDepot) return false;
+  const d = new Date(a.dateLimiteDepot);
+  return !Number.isNaN(d.getTime()) && d < new Date();
+};
+
+function echeance(a) {
+  const s = statutDe(a);
+  const d = a.dateLimiteDepot ? new Date(a.dateLimiteDepot) : null;
+  const j = d && !Number.isNaN(d.getTime()) ? Math.ceil((d.getTime() - Date.now()) / 86400000) : null;
+
+  if (s === "ATTRIBUE") return { tone: "success", label: "Marché attribué" };
+  if (s === "ANNULE") return { tone: "danger", label: "Procédure annulée" };
+  if (s === "CLOTURE") return { tone: "purple", label: "À attribuer" };
+  if (s === "BROUILLON") return { tone: "warning", label: "À publier" };
+  if (j === null) return { tone: "neutral", label: "Sans date limite" };
+  if (j < 0) return { tone: "danger", label: `Dépassée de ${Math.abs(j)} j` };
+  if (j === 0) return { tone: "warning", label: "Dernier jour" };
+  if (j <= 7) return { tone: "warning", label: `${j} j restant(s)` };
+  return { tone: "info", label: `${j} j restants` };
+}
+
+function prochaineEtape(a) {
+  const s = statutDe(a);
+  if (s === "BROUILLON") return "Publier l'appel d'offres";
+  if (s === "PUBLIE") return enRetardSuivi(a) ? "Clôturer les dépôts" : "Attendre la date limite";
+  if (s === "CLOTURE") return "Évaluer puis attribuer le marché";
+  if (s === "ATTRIBUE") return "Établir le contrat";
+  return "Aucune, procédure terminée";
+}
+
+function Progression({ appel, grand = false }) {
+  const s = statutDe(appel);
+  const annule = s === "ANNULE";
+  const index = annule ? -1 : ETAPES.findIndex((e) => e.id === s);
+
+  return (
+    <div className={`spat-steps ${grand ? "spat-timeline-lg" : ""} ${annule ? "is-cancelled" : ""} ${enRetardSuivi(appel) ? "is-late" : ""}`}>
+      {ETAPES.map((etape, i) => {
+        const etat = i < index || (i === index && s === "ATTRIBUE") ? "done" : i === index ? "current" : "";
+        return (
+          <div className={`spat-step ${etat}`} key={etape.id}>
+            <i>{etat === "done" && <Check size={11} />}</i>
+            {etape.label}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- COMPOSANTS D'AFFICHAGE ---------- */
+
+function StatusBadge({ statut, label, tone }) {
+  const t = tone || STATUS_TONES[(statut || "").toUpperCase()] || "neutral";
+  return <span className={`spat-badge spat-badge-${t}`}>{label || getStatusLabel(statut)}</span>;
+}
+
+function StatCard({ icon: Icon, label, value, detail, tone }) {
+  return (
+    <article className={`spat-stat-card ${tone ? `spat-tone-${tone}` : ""}`}>
+      <div className="spat-stat-icon"><Icon size={22} /></div>
+      <span className="spat-stat-label">{label}</span>
+      <strong className="spat-stat-value">{value}</strong>
+      <small className="spat-stat-detail">{detail}</small>
+    </article>
+  );
+}
 
 /* ---------- VÉRIFICATIONS AVANT PUBLICATION ---------- */
 
@@ -138,8 +223,8 @@ function DonutChart({ segments, total }) {
   let cumul = 0;
 
   return (
-    <svg viewBox="0 0 200 200" className="rx-donut" role="img" aria-label="Répartition par statut">
-      <circle cx="100" cy="100" r={R} fill="none" stroke="var(--rx-track)" strokeWidth="26" />
+    <svg viewBox="0 0 200 200" className="spat-donut" role="img" aria-label="Répartition par statut">
+      <circle cx="100" cy="100" r={R} fill="none" style={{ stroke: "var(--line)" }} strokeWidth="26" />
 
       {total > 0 &&
         segments.map((s) => {
@@ -165,8 +250,8 @@ function DonutChart({ segments, total }) {
           return el;
         })}
 
-      <text x="100" y="98" textAnchor="middle" className="rx-donut-total">{total}</text>
-      <text x="100" y="120" textAnchor="middle" className="rx-donut-sub">appels</text>
+      <text x="100" y="98" textAnchor="middle" className="spat-donut-total">{total}</text>
+      <text x="100" y="120" textAnchor="middle" className="spat-donut-sub">appels</text>
     </svg>
   );
 }
@@ -175,17 +260,17 @@ function ColumnChart({ data }) {
   const max = Math.max(...data.map((d) => d.value), 1);
 
   return (
-    <div className="rx-columns">
+    <div className="spat-columns">
       {data.map((d) => (
-        <div className="rx-column" key={d.key || d.label}>
-          <span className="rx-column-value">{d.value}</span>
-          <div className="rx-column-track">
+        <div className="spat-column" key={d.key || d.label}>
+          <span className="spat-column-value">{d.value}</span>
+          <div className="spat-column-track">
             <div
-              className="rx-column-bar"
-              style={{ height: `${(d.value / max) * 100}%`, background: d.color || "#1768e5" }}
+              className="spat-column-bar"
+              style={{ height: `${(d.value / max) * 100}%`, ...(d.color ? { background: d.color } : {}) }}
             />
           </div>
-          <span className="rx-column-label">{d.label}</span>
+          <span className="spat-column-label">{d.label}</span>
         </div>
       ))}
     </div>
@@ -195,20 +280,20 @@ function ColumnChart({ data }) {
 function BarList({ data, emptyText }) {
   const max = Math.max(...data.map((d) => d.value), 1);
 
-  if (data.length === 0) return <p className="rx-muted">{emptyText}</p>;
+  if (data.length === 0) return <p className="spat-muted">{emptyText}</p>;
 
   return (
-    <div className="rx-barlist">
+    <div className="spat-barlist">
       {data.map((d) => (
-        <div className="rx-barrow" key={d.label}>
-          <div className="rx-barrow-head">
+        <div key={d.label}>
+          <div className="spat-barrow-head">
             <span>{d.label}</span>
             <strong>{d.value}</strong>
           </div>
-          <div className="rx-bar-track">
+          <div className="spat-bar-track">
             <div
-              className="rx-bar-fill"
-              style={{ width: `${(d.value / max) * 100}%`, background: d.color || "#1768e5" }}
+              className="spat-bar-fill"
+              style={{ width: `${(d.value / max) * 100}%`, ...(d.color ? { background: d.color } : {}) }}
             />
           </div>
         </div>
@@ -217,101 +302,20 @@ function BarList({ data, emptyText }) {
   );
 }
 
-/* ---------- CSS ADDITIONNEL ---------- */
-
-const EXTRA_CSS = `
-.resp-app{--rx-track:#e8edf5;--rx-card:#fff;--rx-line:#e3e9f3;--rx-text:#14213d;--rx-soft:#64748b;--rx-soft-bg:#f5f8fd}
-.resp-app.dark{--rx-track:#26324a;--rx-card:#151d30;--rx-line:#26324a;--rx-text:#e8eefb;--rx-soft:#93a1bd;--rx-soft-bg:#1b2540}
-.rx-donut{width:100%;max-width:230px;height:auto}
-.rx-donut-total{font-size:38px;font-weight:800;fill:var(--rx-text)}
-.rx-donut-sub{font-size:12px;fill:var(--rx-soft)}
-.rx-chart-layout{display:flex;align-items:center;gap:28px;flex-wrap:wrap;justify-content:center}
-.rx-legend{display:grid;gap:10px;min-width:200px;flex:1}
-.rx-legend-row{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--rx-text)}
-.rx-legend-row i{width:11px;height:11px;border-radius:3px;flex:none}
-.rx-legend-row strong{margin-left:auto}
-.rx-legend-row small{color:var(--rx-soft);min-width:42px;text-align:right}
-.rx-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;margin-bottom:20px}
-.rx-columns{display:flex;align-items:flex-end;gap:12px;height:220px;padding-top:8px}
-.rx-column{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
-.rx-column-track{flex:1;width:100%;max-width:46px;display:flex;align-items:flex-end;background:var(--rx-soft-bg);border-radius:8px;overflow:hidden}
-.rx-column-bar{width:100%;border-radius:8px 8px 0 0;min-height:3px;transition:height .5s}
-.rx-column-value{font-size:13px;font-weight:700;color:var(--rx-text)}
-.rx-column-label{font-size:11.5px;color:var(--rx-soft);text-transform:capitalize}
-.rx-barlist{display:grid;gap:14px}
-.rx-barrow-head{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:6px;color:var(--rx-text)}
-.rx-bar-track{height:9px;background:var(--rx-track);border-radius:99px;overflow:hidden}
-.rx-bar-fill{height:100%;border-radius:99px;transition:width .5s}
-.rx-muted{color:var(--rx-soft);font-size:14px}
-.rx-badge-count{margin-left:auto;background:#f59e0b;color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px}
-.rx-pub-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:22px}
-.rx-pub-kpi{background:var(--rx-card);border:1px solid var(--rx-line);border-radius:14px;padding:16px 18px;display:flex;align-items:center;gap:14px}
-.rx-pub-kpi b{font-size:26px;color:var(--rx-text);display:block;line-height:1}
-.rx-pub-kpi span{font-size:13px;color:var(--rx-soft)}
-.rx-pub-kpi svg{flex:none}
-.rx-section-title{display:flex;align-items:center;gap:10px;margin:26px 0 14px;font-size:18px;color:var(--rx-text)}
-.rx-section-title span{background:var(--rx-soft-bg);color:var(--rx-soft);border-radius:99px;font-size:12px;padding:2px 10px}
-.rx-pub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:18px}
-.rx-pub-card{background:var(--rx-card);border:1px solid var(--rx-line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px}
-.rx-pub-card.is-published{border-left:4px solid #1768e5}
-.rx-pub-card.is-draft{border-left:4px solid #f59e0b}
-.rx-pub-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.rx-pub-ref{font-weight:700;font-size:13px;color:#1768e5}
-.rx-pub-card h4{margin:0;font-size:16.5px;line-height:1.35;color:var(--rx-text)}
-.rx-pub-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;font-size:13px}
-.rx-pub-meta span{display:block;color:var(--rx-soft);font-size:12px}
-.rx-pub-meta strong{color:var(--rx-text);font-weight:600}
-.rx-checklist{list-style:none;margin:0;padding:12px 14px;background:var(--rx-soft-bg);border-radius:10px;display:grid;gap:7px;font-size:13px;color:var(--rx-text)}
-.rx-checklist li{display:flex;align-items:center;gap:8px}
-.rx-checklist .ok{color:#10b981;flex:none}.rx-checklist .ko{color:#ef4444;flex:none}
-.rx-pub-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
-.rx-pub-actions button{flex:1;justify-content:center;min-width:110px}
-.rx-btn-publish{background:#10b981;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
-.rx-btn-publish:hover:not(:disabled){background:#059669}
-.rx-btn-publish:disabled{opacity:.45;cursor:not-allowed}
-.rx-btn-ghost{background:transparent;color:var(--rx-text);border:1px solid var(--rx-line);border-radius:10px;padding:11px 14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
-.rx-btn-ghost:hover{background:var(--rx-soft-bg)}
-.rx-btn-ghost:disabled{opacity:.5;cursor:not-allowed}
-.rx-btn-danger{color:#ef4444;border-color:#fecaca}
-.rx-empty{grid-column:1/-1;text-align:center;padding:36px 20px;border:1px dashed var(--rx-line);border-radius:16px;color:var(--rx-soft)}
-.rx-confirm-overlay{position:fixed;inset:0;background:rgba(10,18,36,.55);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px}
-.rx-confirm{background:var(--rx-card);color:var(--rx-text);border-radius:18px;padding:26px;max-width:440px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.3)}
-.rx-confirm h3{margin:0 0 8px}.rx-confirm p{margin:0 0 20px;color:var(--rx-soft);line-height:1.5}
-.rx-confirm-actions{display:flex;justify-content:flex-end;gap:10px}
-.rx-modal-error{display:flex;align-items:flex-start;gap:8px;background:#fee2e2;color:#b91c1c;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14px}
-.rx-modal-error svg{flex:none;margin-top:2px}
-.rx-field-hint{font-size:12px;color:var(--rx-soft);margin:0}
-.rx-builder-section{margin-top:22px;padding:18px;border:1px solid var(--rx-line);border-radius:14px;background:var(--rx-card)}
-.rx-builder-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.rx-builder-heading h3{margin:0 0 4px;display:flex;align-items:center;gap:8px;font-size:16px;color:var(--rx-text)}
-.rx-builder-heading p{margin:0;font-size:13px;color:var(--rx-soft)}
-.rx-btn-add{display:inline-flex;align-items:center;gap:6px;background:var(--rx-soft-bg);color:#1768e5;border:1px solid var(--rx-line);border-radius:10px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer}
-.rx-btn-add:hover:not(:disabled){background:#e6efff}
-.rx-btn-add:disabled{opacity:.5;cursor:not-allowed}
-.rx-builder-list{display:grid;gap:12px}
-.rx-builder-item{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--rx-line);border-radius:12px;background:var(--rx-soft-bg)}
-.rx-builder-number{flex:none;width:28px;height:28px;border-radius:50%;background:#1768e5;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;margin-top:4px}
-.rx-builder-fields{flex:1;display:grid;gap:10px;min-width:0}
-.rx-builder-fields label{display:grid;gap:5px;font-size:12.5px;font-weight:600;color:var(--rx-soft)}
-.rx-builder-fields input:not([type=checkbox]){width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--rx-line);border-radius:9px;background:var(--rx-card);color:var(--rx-text);font:inherit;font-weight:400;font-size:14px}
-.rx-required-check{display:flex!important;align-items:center;gap:8px;font-weight:500!important;color:var(--rx-text)!important}
-.rx-remove-item{flex:none;background:transparent;border:1px solid #fecaca;color:#ef4444;border-radius:9px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;align-self:center}
-.rx-remove-item:hover{background:#fee2e2}
-.rx-brand-image{width:48px;height:48px;object-fit:contain;display:block}
-.rx-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin-top:6px}
-.rx-photo-item{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;border:1px solid var(--rx-line);background:var(--rx-soft-bg)}
-.rx-photo-item img{width:100%;height:100%;object-fit:cover;display:block}
-.rx-photo-item button{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.rx-photo-item button:hover:not(:disabled){background:#ef4444}
-.rx-photo-name{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rx-detail-block{margin-top:18px}
-.rx-detail-block h4{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;color:var(--rx-text)}
-.rx-detail-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.rx-detail-list li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 14px;background:var(--rx-soft-bg);border-radius:10px;font-size:13.5px;color:var(--rx-text)}
-.rx-detail-list small{display:block;color:var(--rx-soft);margin-top:2px}
-.rx-tag{flex:none;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 10px;background:#dbeafe;color:#1d4ed8}
-.rx-tag.opt{background:#e5e7eb;color:#4b5563}
-`;
+function Legend({ segments, total }) {
+  return (
+    <div className="spat-legend">
+      {segments.map((s) => (
+        <div className="spat-legend-row" key={s.key}>
+          <i style={{ background: s.color }} />
+          {s.label}
+          <strong>{s.value}</strong>
+          <small>{total ? Math.round((s.value / total) * 100) : 0}%</small>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /* ---------- PAGE RESPONSABLE ---------- */
 
@@ -335,17 +339,20 @@ export default function ResponsablePage() {
 
   const [activeMenu, setActiveMenu] = useState("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [theme, setTheme] = useState("light");
-  const themeReady = useRef(false);
+
+  const [darkMode, setDarkMode] = useState(false);
+  const [themeReady, setThemeReady] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
 
   const [maintenant, setMaintenant] = useState(null);
 
-  useEffect(() => {
-    setMaintenant(new Date());
-  }, []);
-
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+
+  const [suiviSearch, setSuiviSearch] = useState("");
+  const [suiviFiltre, setSuiviFiltre] = useState("");
+  const [suiviSelected, setSuiviSelected] = useState(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -356,9 +363,14 @@ export default function ResponsablePage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
-  const [notificationOpen, setNotificationOpen] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
   const [busyId, setBusyId] = useState(null);
+
+  const currentMenu = MENU.find((m) => m.id === activeMenu);
+
+  useEffect(() => {
+    setMaintenant(new Date());
+  }, []);
 
   /* ----- API ----- */
 
@@ -461,26 +473,32 @@ export default function ResponsablePage() {
     chargerDonnees(true);
   }, [chargerDonnees]);
 
+  /* ----- MENU DEMANDÉ PAR L'URL (?menu=appels|publication|rapports) ----- */
+
+  useEffect(() => {
+    const menu = new URLSearchParams(window.location.search).get("menu");
+    if (menu && ["appels", "publication", "suivi", "rapports"].includes(menu)) setActiveMenu(menu);
+  }, []);
+
   /* ----- THÈME ----- */
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("spat-responsable-theme");
-      if (saved === "dark" || saved === "light") setTheme(saved);
-    } catch {}
-
-    themeReady.current = true;
+      setDarkMode(localStorage.getItem("spat-responsable-theme") === "dark");
+    } catch {
+      setDarkMode(false);
+    }
+    setThemeReady(true);
   }, []);
 
   useEffect(() => {
-    if (!themeReady.current) return;
-
-    document.documentElement.setAttribute("data-responsable-theme", theme);
-
+    if (!themeReady) return;
     try {
-      localStorage.setItem("spat-responsable-theme", theme);
-    } catch {}
-  }, [theme]);
+      localStorage.setItem("spat-responsable-theme", darkMode ? "dark" : "light");
+    } catch {
+      // Le thème fonctionne aussi sans stockage local.
+    }
+  }, [darkMode, themeReady]);
 
   useEffect(() => {
     if (!successMessage) return;
@@ -561,7 +579,7 @@ export default function ResponsablePage() {
     });
 
     return Object.entries(map)
-      .map(([label, value]) => ({ label, value, color: "#1768e5" }))
+      .map(([label, value]) => ({ label, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
   }, [appels]);
@@ -586,6 +604,34 @@ export default function ResponsablePage() {
 
   const aPublier = useMemo(() => appels.filter((a) => a.statut === "BROUILLON"), [appels]);
   const dejaPublies = useMemo(() => appels.filter((a) => a.statut === "PUBLIE"), [appels]);
+
+  const suiviStats = useMemo(() => ({
+    enCours: appels.filter((a) => statutDe(a) === "PUBLIE" && !enRetardSuivi(a)).length,
+    retard: appels.filter(enRetardSuivi).length,
+    aAttribuer: appels.filter((a) => statutDe(a) === "CLOTURE").length,
+    attribues: appels.filter((a) => statutDe(a) === "ATTRIBUE").length,
+  }), [appels]);
+
+  // Les marchés à traiter d'abord : en retard, publiés, clôturés, brouillons, attribués, annulés
+  const suiviListe = useMemo(() => {
+    const q = suiviSearch.trim().toLowerCase();
+
+    const poids = (a) => {
+      if (enRetardSuivi(a)) return 0;
+      const s = statutDe(a);
+      return { PUBLIE: 1, CLOTURE: 2, BROUILLON: 3, ATTRIBUE: 4 }[s] ?? 5;
+    };
+
+    return appels
+      .filter((a) => {
+        const texte = [a.reference, a.objet, a.lieuExecution].join(" ").toLowerCase();
+        if (q && !texte.includes(q)) return false;
+        if (!suiviFiltre) return true;
+        if (suiviFiltre === "RETARD") return enRetardSuivi(a);
+        return statutDe(a) === suiviFiltre;
+      })
+      .sort((a, b) => poids(a) - poids(b) || Number(b.idAppelOffre) - Number(a.idAppelOffre));
+  }, [appels, suiviSearch, suiviFiltre]);
 
   /* ----- FORMULAIRE ----- */
 
@@ -1031,32 +1077,75 @@ export default function ResponsablePage() {
     URL.revokeObjectURL(url);
   };
 
+  const exporterSuiviCSV = () => {
+    const lignes = [
+      ["Référence", "Objet", "Lieu", "Statut", "Publié le", "Date limite", "Échéance"],
+      ...suiviListe.map((a) => [
+        a.reference || "",
+        a.objet || "",
+        a.lieuExecution || "",
+        getStatusLabel(a.statut),
+        formatDate(a.datePublication),
+        formatDate(a.dateLimiteDepot),
+        echeance(a).label,
+      ]),
+    ];
+
+    const csv = lignes.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "suivi-marches-spat.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  };
+
+  const naviguer = (item) => {
+    setSidebarOpen(false);
+    setNotificationOpen(false);
+
+    if (item.id === "critereevaluation") return router.push("/dashboard/responsable/critereevaluation");
+    if (item.id === "listetransmise") return router.push("/dashboard/responsable/listetransmise");
+    if (item.id === "contrat") return router.push("/dashboard/responsable/contrat");
+
+    setActiveMenu(item.id);
+  };
+
+  const allerVers = (id) => {
+    setActiveMenu(id);
+    setNotificationOpen(false);
+    setSidebarOpen(false);
+  };
+
   /* ----- RENDU ----- */
 
   if (loading) {
     return (
-      <div className="resp-loading-screen">
-        <div className="resp-loader"></div>
-        <p>Chargement de votre espace SPAT...</p>
+      <div className="spat-loading">
+        <RefreshCw size={24} className="spat-spin" />
+        Chargement de votre espace SPAT...
       </div>
     );
   }
 
   const premierNom = user?.nomComplet?.split(" ")[0] || "Responsable";
+  const nomComplet = user?.nomComplet || "Responsable";
 
   const renderActionsLigne = (appel) => (
-    <div className="resp-action-group">
-      <button className="resp-action view" title="Détails" onClick={() => afficherDetail(appel)}>
+    <div className="spat-row-actions">
+      <button type="button" className="spat-icon-button spat-edit-button" title="Détails" onClick={() => afficherDetail(appel)}>
         <Eye size={16} />
       </button>
 
       {appel.statut === "BROUILLON" && (
         <>
-          <button className="resp-action edit" title="Modifier" onClick={() => ouvrirModification(appel)}>
+          <button type="button" className="spat-icon-button spat-edit-button" title="Modifier" onClick={() => ouvrirModification(appel)}>
             <Pencil size={16} />
           </button>
-
-          <button className="resp-action publish" title="Publier" onClick={() => executerAction(appel, "publier")}>
+          <button type="button" className="spat-icon-button spat-ok-button" title="Publier" onClick={() => executerAction(appel, "publier")}>
             <Send size={16} />
           </button>
         </>
@@ -1064,579 +1153,486 @@ export default function ResponsablePage() {
 
       {appel.statut === "PUBLIE" && (
         <>
-          <button className="resp-action close" title="Clôturer" onClick={() => executerAction(appel, "cloturer")}>
+          <button type="button" className="spat-icon-button spat-ok-button" title="Clôturer" onClick={() => executerAction(appel, "cloturer")}>
             <CheckCircle2 size={16} />
           </button>
-
-          <button className="resp-action cancel" title="Annuler" onClick={() => executerAction(appel, "annuler")}>
+          <button type="button" className="spat-icon-button spat-delete-button" title="Annuler" onClick={() => executerAction(appel, "annuler")}>
             <Ban size={16} />
           </button>
         </>
       )}
 
       {appel.statut === "CLOTURE" && (
-        <button className="resp-action publish" title="Attribuer" onClick={() => executerAction(appel, "attribuer")}>
+        <button type="button" className="spat-icon-button spat-ok-button" title="Attribuer" onClick={() => executerAction(appel, "attribuer")}>
           <FileCheck size={16} />
         </button>
       )}
 
       {/* Supprimer : disponible pour TOUS les statuts */}
-      <button className="resp-action delete" title="Supprimer" onClick={() => supprimerAppel(appel)}>
+      <button type="button" className="spat-icon-button spat-delete-button" title="Supprimer" onClick={() => supprimerAppel(appel)}>
         <Trash2 size={16} />
       </button>
     </div>
   );
 
   return (
-    <div className={`resp-app ${theme === "dark" ? "dark" : ""}`}>
-      <style>{EXTRA_CSS}</style>
+    <div
+      className={`spat-admin ${darkMode ? "spat-dark-mode" : ""}`}
+      onClick={(event) => {
+        if (!event.target.closest(".spat-settings-wrapper")) setSettingsOpen(false);
+        if (!event.target.closest(".spat-notification-wrapper")) setNotificationOpen(false);
+      }}
+    >
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="spat-sidebar-overlay"
+          aria-label="Fermer le menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
 
-      {/* SIDEBAR */}
-
-      <aside className={`resp-sidebar ${sidebarOpen ? "open" : ""}`}>
-        <div className="resp-brand">
-          <div className="resp-brand-logo">
-            <img src="/spat.png" alt="Logo SPAT" className="rx-brand-image" />
+      {/* ===================== SIDEBAR ===================== */}
+      <aside className={`spat-sidebar ${sidebarOpen ? "spat-sidebar-open" : ""}`}>
+        <div className="spat-brand">
+          <div className="spat-brand-logo">
+            <img src="/spat.png" alt="Logo SPAT" />
           </div>
-
-          <div>
-            <h2>SPAT</h2>
+          <div className="spat-brand-text">
+            <strong>SPAT</strong>
             <span>Port de Toamasina</span>
           </div>
-
-          <button className="resp-close-sidebar" onClick={() => setSidebarOpen(false)}>
+          <button
+            type="button"
+            className="spat-mobile-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Fermer"
+          >
             <X size={21} />
           </button>
         </div>
 
-        <div className="resp-profile-mini">
-          <div className="resp-avatar">{(user?.nomComplet || "R").charAt(0).toUpperCase()}</div>
+        <div className="spat-sidebar-caption">MENU PRINCIPAL</div>
 
-          <div className="resp-profile-info">
-            <strong>{user?.nomComplet || "Responsable"}</strong>
-            <span>Responsable des marchés</span>
-          </div>
-
-          <span className="resp-online"></span>
-        </div>
-
-        <div className="resp-menu-title">MENU PRINCIPAL</div>
-
-       <nav className="resp-navigation">
+        <nav className="spat-nav">
           {MENU.map((item) => {
             const Icon = item.icon;
-
             return (
               <button
-                key={item.id}
                 type="button"
-                className={`resp-nav-item ${
-                  activeMenu === item.id ? "active" : ""
-                }`}
-                onClick={() => {
-                  setSidebarOpen(false);
-
-                  if (item.id === "critereevaluation") {
-                    router.push("/dashboard/responsable/critereevaluation");
-                    return;
-                  }
-
-                  if (item.id === "listetransmise") {
-                    router.push("/dashboard/responsable/listetransmise");
-                    return;
-                  }
-
-                  if (item.id === "contrat") {
-                    router.push("/dashboard/responsable/contrat");
-                    return;
-                  }
-
-                  setActiveMenu(item.id);
-                }}
+                key={item.id}
+                className={`spat-nav-item ${activeMenu === item.id ? "spat-nav-active" : ""}`}
+                onClick={() => naviguer(item)}
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
-
                 {item.id === "publication" && aPublier.length > 0 && (
-                  <span className="rx-badge-count">
-                    {aPublier.length}
-                  </span>
-                )}
-
-                {activeMenu === item.id && (
-                  <ChevronRight size={17} className="resp-nav-arrow" />
+                  <span className="spat-nav-badge">{aPublier.length}</span>
                 )}
               </button>
             );
           })}
         </nav>
-        <div className="resp-sidebar-bottom">
-          <div className="resp-sidebar-help">
-            <div className="resp-help-icon">
-              <CircleHelp size={22} />
+
+        <div className="spat-sidebar-bottom">
+          <div className="spat-sidebar-help">
+            <ShieldCheck size={22} />
+            <div>
+              <strong>Espace sécurisé</strong>
+              <span>Responsable des marchés</span>
             </div>
-
-            <strong>Besoin d'aide ?</strong>
-            <p>Contactez votre administrateur SPAT pour toute assistance.</p>
           </div>
-
-          <button className="resp-logout" onClick={deconnexion}>
-            <LogOut size={19} />
-            <span>Déconnexion</span>
-          </button>
         </div>
       </aside>
 
-      {sidebarOpen && <div className="resp-overlay" onClick={() => setSidebarOpen(false)} />}
-
-      {/* CONTENU */}
-
-      <main className="resp-main">
-        <header className="resp-header">
-          <div className="resp-header-left">
-            <button className="resp-mobile-menu" onClick={() => setSidebarOpen(true)}>
-              <Menu size={23} />
+      {/* ===================== PRINCIPAL ===================== */}
+      <main className="spat-main">
+        <header className="spat-navbar">
+          <div className="spat-navbar-left">
+            <button
+              type="button"
+              className="spat-mobile-menu"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Ouvrir le menu"
+            >
+              <Menu size={22} />
             </button>
-
             <div>
-              <span className="resp-breadcrumb">
-                SPAT <ChevronRight size={13} /> Responsable
-              </span>
-
-              <h1>{MENU.find((m) => m.id === activeMenu)?.label}</h1>
+              <div className="spat-breadcrumb">SPAT / Responsable</div>
+              <h1>{currentMenu?.label || "Tableau de bord"}</h1>
             </div>
           </div>
 
-          <div className="resp-header-right">
-            <div className="resp-header-date">
-              <CalendarDays size={16} />
-
-              {maintenant
-                ? maintenant.toLocaleDateString("fr-FR", {
-                    weekday: "long", day: "numeric", month: "long", year: "numeric",
-                  })
-                : ""}
-            </div>
-
-            <button
-              className="resp-icon-button"
-              onClick={() => setTheme((p) => (p === "light" ? "dark" : "light"))}
-              title="Changer le thème"
-            >
-              {theme === "light" ? <Moon size={20} /> : <Sun size={20} />}
-            </button>
-
-            <div className="resp-notification-wrapper">
+          <div className="spat-navbar-right">
+            <div className="spat-notification-wrapper">
               <button
-                className="resp-icon-button resp-notification-button"
-                onClick={() => setNotificationOpen(!notificationOpen)}
+                type="button"
+                className="spat-notification-button"
+                aria-label="Notifications"
+                onClick={() => {
+                  setNotificationOpen((v) => !v);
+                  setSettingsOpen(false);
+                }}
               >
                 <Bell size={20} />
-
-                {notifications.length > 0 && (
-                  <span className="resp-notification-count">{notifications.length}</span>
-                )}
+                {notifications.length > 0 && <span className="spat-notification-dot" />}
               </button>
 
               {notificationOpen && (
-                <div className="resp-notification-panel">
-                  <div className="resp-notification-head">
-                    <strong>Notifications</strong>
-
-                    <button onClick={() => setNotificationOpen(false)}>
-                      <X size={17} />
+                <div className="spat-notification-panel">
+                  <div className="spat-notification-heading">
+                    <strong>Notifications ({notifications.length})</strong>
+                    <button type="button" onClick={() => setNotificationOpen(false)} aria-label="Fermer">
+                      <X size={16} />
                     </button>
                   </div>
 
                   {notifications.length === 0 ? (
-                    <p className="resp-empty-notification">Aucune nouvelle notification.</p>
+                    <div className="spat-notification-empty">
+                      <CheckCircle2 size={21} />
+                      <p>Aucune nouvelle notification.</p>
+                    </div>
                   ) : (
-                    notifications.map((n) => (
-                      <div key={n.id} className="resp-notification-item">
-                        <AlertTriangle size={18} />
-
-                        <div>
-                          <strong>{n.title}</strong>
-                          <span>{n.message}</span>
+                    <div className="spat-notification-list">
+                      {notifications.map((n) => (
+                        <div className="spat-notification-item" key={n.id}>
+                          <div className="spat-notification-icon">
+                            <AlertTriangle size={18} />
+                          </div>
+                          <div className="spat-notification-body">
+                            <strong>{n.title}</strong>
+                            <p>{n.message}</p>
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      ))}
+                    </div>
                   )}
+
+                  <button
+                    type="button"
+                    className="spat-notification-footer"
+                    onClick={() => allerVers("suivi")}
+                  >
+                    Ouvrir le suivi des marchés
+                  </button>
                 </div>
               )}
             </div>
 
-            <div className="resp-header-user">
-              <div className="resp-avatar resp-avatar-small">
-                {(user?.nomComplet || "R").charAt(0).toUpperCase()}
-              </div>
+            <div className="spat-settings-wrapper">
+              <button
+                type="button"
+                className="spat-settings-button"
+                aria-label="Paramètres"
+                onClick={() => {
+                  setSettingsOpen((v) => !v);
+                  setNotificationOpen(false);
+                }}
+              >
+                <Settings size={20} />
+              </button>
 
-              <div>
-                <strong>{user?.nomComplet || "Responsable"}</strong>
+              {settingsOpen && (
+                <div className="spat-settings-menu">
+                  <div className="spat-settings-title">
+                    <div className="spat-avatar">{initiale(nomComplet)}</div>
+                    <div>
+                      <strong>{nomComplet}</strong>
+                      <span>Responsable des marchés</span>
+                    </div>
+                  </div>
+
+                  <div className="spat-settings-divider" />
+
+                  <button
+                    type="button"
+                    className="spat-settings-item spat-theme-toggle"
+                    role="switch"
+                    aria-checked={darkMode}
+                    aria-label="Activer ou désactiver le mode sombre"
+                    onClick={() => setDarkMode((v) => !v)}
+                  >
+                    {darkMode ? <Moon size={18} /> : <Sun size={18} />}
+                    <span>Mode sombre</span>
+                    <span className={`spat-switch ${darkMode ? "spat-switch-on" : ""}`}>
+                      <span className="spat-switch-thumb" />
+                    </span>
+                  </button>
+
+                  <div className="spat-settings-divider" />
+
+                  <button type="button" className="spat-settings-item spat-settings-logout" onClick={deconnexion}>
+                    <LogOut size={18} />
+                    <span>Déconnexion</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="spat-profile">
+              <div className="spat-avatar">{initiale(nomComplet)}</div>
+              <div className="spat-profile-info">
+                <strong>{nomComplet}</strong>
                 <span>Responsable des marchés</span>
               </div>
-
-              <ChevronDown size={16} />
             </div>
           </div>
         </header>
 
-        {error && (
-          <div className="resp-alert resp-alert-error">
-            <AlertTriangle size={18} />
-            <span>{error}</span>
-
-            <button onClick={() => setError("")}>
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        {successMessage && (
-          <div className="resp-alert resp-alert-success">
-            <CheckCircle2 size={18} />
-            <span>{successMessage}</span>
-
-            <button onClick={() => setSuccessMessage("")}>
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        {/* DASHBOARD */}
-
-        {activeMenu === "dashboard" && (
-          <section className="resp-content">
-            <div className="resp-hero">
-              <div className="resp-hero-content">
-                <span className="resp-hero-label">
-                  <span></span> ESPACE PROFESSIONNEL SPAT
-                </span>
-
-                <h2>Bonjour, {premierNom} !</h2>
-
-                <p>
-                  {aPublier.length > 0
-                    ? `${aPublier.length} brouillon(s) attendent d'être publiés.`
-                    : "Pilotez vos appels d'offres et assurez le suivi des marchés."}
-                </p>
-
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button className="resp-primary-button resp-hero-button" onClick={ouvrirCreation}>
-                    <Plus size={19} />
-                    Nouvel appel d'offres
-                  </button>
-
-                  {aPublier.length > 0 && (
-                    <button
-                      className="resp-primary-button resp-hero-button"
-                      onClick={() => setActiveMenu("publication")}
-                    >
-                      <Megaphone size={19} />
-                      Aller à la publication
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="resp-hero-decoration">
-                <div className="resp-hero-circle"></div>
-                <Building2 size={110} strokeWidth={1} />
-              </div>
+        <section className="spat-content">
+          {error && (
+            <div className="spat-alert spat-alert-error" role="alert">
+              <AlertCircle size={19} />
+              <span>{error}</span>
+              <button type="button" onClick={() => setError("")}><X size={17} /></button>
             </div>
+          )}
 
-            <div className="resp-section-heading">
-              <div>
-                <h2>Vue générale</h2>
-                <p>Indicateurs de votre activité</p>
-              </div>
+          {successMessage && (
+            <div className="spat-alert spat-alert-success" role="status">
+              <CheckCircle2 size={19} />
+              <span>{successMessage}</span>
+              <button type="button" onClick={() => setSuccessMessage("")}><X size={17} /></button>
+            </div>
+          )}
 
-              <button className="resp-refresh-button" onClick={() => chargerDonnees(false)} disabled={refreshing}>
-                <RefreshCw size={16} className={refreshing ? "resp-spin" : ""} />
+          <div className="spat-page-toolbar">
+            <div>
+              <h2>{currentMenu?.label || "Tableau de bord"}</h2>
+              <p>{currentMenu?.description}</p>
+            </div>
+            <div className="spat-tools-right">
+              {(activeMenu === "appels" || activeMenu === "publication") && (
+                <button type="button" className="spat-button spat-button-primary" onClick={ouvrirCreation}>
+                  <Plus size={18} /> Créer un appel
+                </button>
+              )}
+              {activeMenu === "suivi" && (
+                <button type="button" className="spat-button spat-button-secondary" onClick={exporterSuiviCSV}>
+                  <Download size={16} /> Exporter
+                </button>
+              )}
+              {activeMenu === "rapports" && (
+                <button type="button" className="spat-button spat-button-secondary" onClick={exporterCSV}>
+                  <Download size={16} /> Exporter les données
+                </button>
+              )}
+              <button
+                type="button"
+                className="spat-button spat-button-secondary"
+                onClick={() => chargerDonnees(false)}
+                disabled={refreshing}
+              >
+                <RefreshCw size={16} className={refreshing ? "spat-spin" : ""} />
                 Actualiser
               </button>
             </div>
+          </div>
 
-            <div className="resp-stats-grid">
-              {[
-                { c: "blue", icon: FileText, v: stats.total, l: "Total des appels d'offres", f: "Tous les dossiers enregistrés", t: <><TrendingUp size={14} /> Global</> },
-                { c: "orange", icon: Pencil, v: stats.brouillons, l: "Brouillons", f: "Appels non encore publiés", t: "En préparation" },
-                { c: "green", icon: Send, v: stats.publies, l: "Appels publiés", f: "Offres actuellement ouvertes", t: "En cours" },
-                { c: "purple", icon: FileCheck, v: stats.clotures, l: "Appels clôturés", f: "Dossiers clôturés", t: "Terminés" },
-                { c: "red", icon: AlertTriangle, v: stats.enRetard, l: "Appels en retard", f: "Dates limites dépassées", t: "Attention" },
-              ].map(({ c, icon: Icon, v, l, f, t }) => (
-                <div className={`resp-stat-card ${c}`} key={l}>
-                  <div className="resp-stat-top">
-                    <div className="resp-stat-icon">
-                      <Icon size={23} />
-                    </div>
-
-                    <span className="resp-stat-trend">{t}</span>
-                  </div>
-
-                  <div className="resp-stat-value">{v}</div>
-                  <div className="resp-stat-label">{l}</div>
-                  <div className="resp-stat-footer">{f}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="rx-two">
-              <div className="resp-panel resp-chart-panel">
-                <div className="resp-panel-header">
-                  <div>
-                    <h3>
-                      <ChartNoAxesCombined size={19} />
-                      État des appels d'offres
-                    </h3>
-                    <p>Répartition des dossiers par statut</p>
-                  </div>
-
-                  <span className="resp-panel-badge">En temps réel</span>
-                </div>
-
-                <div className="rx-chart-layout">
-                  <DonutChart segments={segments} total={stats.total} />
-
-                  <div className="rx-legend">
-                    {segments.map((s) => (
-                      <div className="rx-legend-row" key={s.key}>
-                        <i style={{ background: s.color }} />
-                        {s.label}
-                        <strong>{s.value}</strong>
-                        <small>{stats.total ? Math.round((s.value / stats.total) * 100) : 0}%</small>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="resp-panel">
-                <div className="resp-panel-header">
-                  <div>
-                    <h3>
-                      <CalendarDays size={19} />
-                      Échéances par mois
-                    </h3>
-                    <p>Dates limites de dépôt sur 6 mois</p>
-                  </div>
-                </div>
-
-                <ColumnChart data={parMois} />
-              </div>
-            </div>
-
-            <div className="rx-two">
-              <div className="resp-panel">
-                <div className="resp-panel-header">
-                  <div>
-                    <h3>
-                      <Building2 size={19} />
-                      Appels par lieu
-                    </h3>
-                    <p>Lieux d'exécution les plus fréquents</p>
-                  </div>
-                </div>
-
-                <BarList data={parLieu} emptyText="Aucune donnée disponible." />
-              </div>
-
-              <div className="resp-panel resp-summary-panel">
-                <div className="resp-panel-header">
-                  <div>
-                    <h3>
-                      <TrendingUp size={19} />
-                      Résumé d'activité
-                    </h3>
-                    <p>Indicateurs de performance</p>
-                  </div>
-                </div>
-
-                <div className="resp-summary-list">
-                  <div className="resp-summary-item">
-                    <div className="resp-summary-icon green-bg">
-                      <CheckCircle2 size={20} />
-                    </div>
-
-                    <div className="resp-summary-text">
-                      <strong>Marchés attribués</strong>
-                      <span>Décisions enregistrées</span>
-                    </div>
-
-                    <b>{stats.attribues}</b>
-                  </div>
-
-                  <div className="resp-summary-item">
-                    <div className="resp-summary-icon orange-bg">
-                      <Clock size={20} />
-                    </div>
-
-                    <div className="resp-summary-text">
-                      <strong>En attente de publication</strong>
-                      <span>Dossiers en préparation</span>
-                    </div>
-
-                    <b>{stats.brouillons}</b>
-                  </div>
-
-                  <div className="resp-summary-item">
-                    <div className="resp-summary-icon red-bg">
-                      <AlertTriangle size={20} />
-                    </div>
-
-                    <div className="resp-summary-text">
-                      <strong>Dates dépassées</strong>
-                      <span>Appels à vérifier</span>
-                    </div>
-
-                    <b>{stats.enRetard}</b>
-                  </div>
-                </div>
-
-                <button className="resp-outline-button" onClick={() => setActiveMenu("publication")}>
-                  Gérer les publications
-                  <ArrowUpRight size={16} />
-                </button>
-              </div>
-            </div>
-
-            <div className="resp-panel resp-table-panel">
-              <div className="resp-panel-header">
+          {/* ===================== TABLEAU DE BORD ===================== */}
+          {activeMenu === "dashboard" && (
+            <>
+              <div className="spat-welcome">
                 <div>
-                  <h3>
-                    <ClipboardList size={19} />
-                    Derniers appels d'offres
-                  </h3>
-                  <p>Les cinq derniers dossiers enregistrés</p>
+                  <span className="spat-welcome-label">ESPACE PROFESSIONNEL SPAT</span>
+                  <h2>Bonjour, {premierNom} !</h2>
+                  <p>
+                    {aPublier.length > 0
+                      ? `${aPublier.length} brouillon(s) attendent d'être publiés.`
+                      : "Pilotez vos appels d'offres et assurez le suivi des marchés."}
+                  </p>
+                  <div className="spat-welcome-actions">
+                    <button type="button" className="spat-button spat-button-light" onClick={ouvrirCreation}>
+                      <Plus size={18} /> Nouvel appel d'offres
+                    </button>
+                    {aPublier.length > 0 && (
+                      <button type="button" className="spat-button spat-button-glass" onClick={() => setActiveMenu("publication")}>
+                        <Megaphone size={18} /> Aller à la publication
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="spat-welcome-icon"><Building2 size={42} /></div>
+              </div>
+
+              <div className="spat-stats-grid spat-stats-auto">
+                <StatCard icon={FileText} label="Total des appels d'offres" value={stats.total} detail="Tous les dossiers enregistrés" />
+                <StatCard icon={Pencil} tone="warning" label="Brouillons" value={stats.brouillons} detail="Appels non encore publiés" />
+                <StatCard icon={Send} tone="success" label="Appels publiés" value={stats.publies} detail="Offres actuellement ouvertes" />
+                <StatCard icon={FileCheck} label="Appels clôturés" value={stats.clotures} detail="Dossiers clôturés" />
+                <StatCard icon={AlertTriangle} tone="danger" label="Appels en retard" value={stats.enRetard} detail="Dates limites dépassées" />
+              </div>
+
+              <div className="spat-two">
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>État des appels d'offres</h3>
+                      <p>Répartition des dossiers par statut.</p>
+                    </div>
+                  </div>
+                  <div className="spat-chart-layout">
+                    <DonutChart segments={segments} total={stats.total} />
+                    <Legend segments={segments} total={stats.total} />
+                  </div>
+                </section>
+
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Échéances par mois</h3>
+                      <p>Dates limites de dépôt sur 6 mois.</p>
+                    </div>
+                  </div>
+                  <ColumnChart data={parMois} />
+                </section>
+              </div>
+
+              <div className="spat-two">
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Appels par lieu</h3>
+                      <p>Lieux d'exécution les plus fréquents.</p>
+                    </div>
+                  </div>
+                  <BarList data={parLieu} emptyText="Aucune donnée disponible." />
+                </section>
+
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Résumé d'activité</h3>
+                      <p>Indicateurs de performance.</p>
+                    </div>
+                  </div>
+                  <div className="spat-overview-row">
+                    <span>Marchés attribués</span>
+                    <strong>{stats.attribues}</strong>
+                  </div>
+                  <div className="spat-overview-row">
+                    <span>En attente de publication</span>
+                    <strong>{stats.brouillons}</strong>
+                  </div>
+                  <div className="spat-overview-row">
+                    <span>Dates dépassées</span>
+                    <strong>{stats.enRetard}</strong>
+                  </div>
+                  <div style={{ marginTop: 16 }}>
+                    <button type="button" className="spat-link-button" onClick={() => setActiveMenu("publication")}>
+                      Gérer les publications <ArrowUpRight size={16} />
+                    </button>
+                  </div>
+                </section>
+              </div>
+
+              <section className="spat-panel">
+                <div className="spat-panel-heading">
+                  <div>
+                    <h3>Derniers appels d'offres</h3>
+                    <p>Les cinq derniers dossiers enregistrés.</p>
+                  </div>
+                  <button type="button" className="spat-link-button" onClick={() => setActiveMenu("appels")}>
+                    Voir tous <ChevronRight size={16} />
+                  </button>
                 </div>
 
-                <button className="resp-outline-button" onClick={() => setActiveMenu("appels")}>
-                  Voir tous
-                  <ArrowUpRight size={16} />
-                </button>
-              </div>
-
-              <div className="resp-table-scroll">
-                <table className="resp-table">
-                  <thead>
-                    <tr>
-                      <th>Référence</th>
-                      <th>Objet</th>
-                      <th>Statut</th>
-                      <th>Date limite</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {derniersAppels.map((appel) => (
-                      <tr key={appel.idAppelOffre}>
-                        <td className="resp-reference">{appel.reference || `AO-${appel.idAppelOffre}`}</td>
-                        <td className="resp-object-cell">{appel.objet}</td>
-
-                        <td>
-                          <span className={`resp-status ${getStatusClass(appel.statut)}`}>
-                            {getStatusLabel(appel.statut)}
-                          </span>
-                        </td>
-
-                        <td>{formatDate(appel.dateLimiteDepot)}</td>
-
-                        <td>
-                          <div className="resp-action-group">
-                            <button className="resp-action view" title="Consulter" onClick={() => afficherDetail(appel)}>
-                              <Eye size={16} />
-                            </button>
-
-                            <button
-                              className="resp-action edit"
-                              title="Modifier"
-                              disabled={appel.statut !== "BROUILLON"}
-                              onClick={() => ouvrirModification(appel)}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-
-                    {derniersAppels.length === 0 && (
+                <div className="spat-table-wrapper">
+                  <table className="spat-table">
+                    <thead>
                       <tr>
-                        <td colSpan="5" className="resp-empty-table">
-                          Aucun appel d'offres enregistré.
-                        </td>
+                        <th>Référence</th>
+                        <th>Objet</th>
+                        <th>Statut</th>
+                        <th>Date limite</th>
+                        <th>Actions</th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-        )}
+                    </thead>
+                    <tbody>
+                      {derniersAppels.map((appel) => (
+                        <tr key={appel.idAppelOffre}>
+                          <td className="spat-mono spat-ref">{appel.reference || `AO-${appel.idAppelOffre}`}</td>
+                          <td className="spat-name-cell">{appel.objet}</td>
+                          <td><StatusBadge statut={appel.statut} /></td>
+                          <td>{formatDate(appel.dateLimiteDepot)}</td>
+                          <td>
+                            <div className="spat-row-actions">
+                              <button type="button" className="spat-icon-button spat-edit-button" title="Consulter" onClick={() => afficherDetail(appel)}>
+                                <Eye size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                className="spat-icon-button spat-edit-button"
+                                title="Modifier"
+                                disabled={appel.statut !== "BROUILLON"}
+                                onClick={() => ouvrirModification(appel)}
+                              >
+                                <Pencil size={16} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {derniersAppels.length === 0 && (
+                        <tr>
+                          <td colSpan="5">
+                            <div className="spat-empty">
+                              <FileText size={30} />
+                              <strong>Aucun appel d'offres enregistré</strong>
+                              <p>Créez votre premier appel d'offres pour le voir ici.</p>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
 
-        {/* APPELS D'OFFRES */}
-
-        {activeMenu === "appels" && (
-          <section className="resp-content">
-            <div className="resp-page-intro">
-              <div>
-                <h2>Gestion des appels d'offres</h2>
-                <p>Créez, publiez et suivez les appels d'offres du SPAT.</p>
-              </div>
-
-              <button className="resp-primary-button" onClick={ouvrirCreation}>
-                <Plus size={18} />
-                Créer un appel
-              </button>
-            </div>
-
-            <div className="resp-filter-panel">
-              <div className="resp-search-box">
-                <Search size={19} />
-
-                <input
-                  type="search"
-                  placeholder="Rechercher par référence, objet, lieu..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-
-              <div className="resp-select-filter">
-                <Filter size={17} />
-
-                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-                  <option value="">Tous les statuts</option>
-                  <option value="BROUILLON">Brouillon</option>
-                  <option value="PUBLIE">Publié</option>
-                  <option value="CLOTURE">Clôturé</option>
-                  <option value="ATTRIBUE">Attribué</option>
-                  <option value="ANNULE">Annulé</option>
-                </select>
-              </div>
-
-              <button className="resp-export-button" onClick={exporterCSV}>
-                <Download size={17} />
-                Exporter
-              </button>
-            </div>
-
-            <div className="resp-table-panel resp-panel">
-              <div className="resp-panel-header">
+          {/* ===================== APPELS D'OFFRES ===================== */}
+          {activeMenu === "appels" && (
+            <section className="spat-panel">
+              <div className="spat-panel-heading spat-panel-heading-wrap">
                 <div>
                   <h3>Liste des appels d'offres</h3>
                   <p>{filteredAppels.length} dossier(s) trouvé(s)</p>
                 </div>
-
-                <button className="resp-refresh-button" onClick={() => chargerDonnees(false)}>
-                  <RefreshCw size={16} className={refreshing ? "resp-spin" : ""} />
-                  Actualiser
-                </button>
               </div>
 
-              <div className="resp-table-scroll">
-                <table className="resp-table">
+              <div className="spat-table-tools">
+                <div className="spat-search">
+                  <Search size={18} />
+                  <input
+                    type="search"
+                    placeholder="Rechercher par référence, objet, lieu..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+
+                <div className="spat-tools-right">
+                  <label className="spat-select">
+                    <Filter size={17} />
+                    <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+                      <option value="">Tous les statuts</option>
+                      <option value="BROUILLON">Brouillon</option>
+                      <option value="PUBLIE">Publié</option>
+                      <option value="CLOTURE">Clôturé</option>
+                      <option value="ATTRIBUE">Attribué</option>
+                      <option value="ANNULE">Annulé</option>
+                    </select>
+                  </label>
+
+                  <button type="button" className="spat-button spat-button-secondary" onClick={exporterCSV}>
+                    <Download size={16} /> Exporter
+                  </button>
+                </div>
+              </div>
+
+              <div className="spat-table-wrapper">
+                <table className="spat-table">
                   <thead>
                     <tr>
                       <th>Référence</th>
@@ -1646,370 +1642,393 @@ export default function ResponsablePage() {
                       <th>Actions</th>
                     </tr>
                   </thead>
-
                   <tbody>
                     {filteredAppels.map((appel) => (
                       <tr key={appel.idAppelOffre}>
-                        <td className="resp-reference">{appel.reference || `AO-${appel.idAppelOffre}`}</td>
-
-                        <td className="resp-object-cell">
+                        <td className="spat-mono spat-ref">{appel.reference || `AO-${appel.idAppelOffre}`}</td>
+                        <td className="spat-cell-title">
                           <strong>{appel.objet}</strong>
-                          <span>{appel.lieuExecution || "Lieu non renseigné"}</span>
+                          <small>{appel.lieuExecution || "Lieu non renseigné"}</small>
                         </td>
-
                         <td>{formatDate(appel.dateLimiteDepot)}</td>
-
-                        <td>
-                          <span className={`resp-status ${getStatusClass(appel.statut)}`}>
-                            {getStatusLabel(appel.statut)}
-                          </span>
-                        </td>
-
+                        <td><StatusBadge statut={appel.statut} /></td>
                         <td>{renderActionsLigne(appel)}</td>
                       </tr>
                     ))}
-
                     {filteredAppels.length === 0 && (
                       <tr>
-                        <td colSpan="5" className="resp-empty-table">
-                          Aucun résultat trouvé.
+                        <td colSpan="5">
+                          <div className="spat-empty">
+                            <Search size={30} />
+                            <strong>Aucun résultat trouvé</strong>
+                            <p>Modifiez la recherche ou le filtre.</p>
+                          </div>
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
 
-        {/* PUBLICATION */}
-
-        {activeMenu === "publication" && (
-          <section className="resp-content">
-            <div className="resp-page-intro">
-              <div>
-                <h2>Publication des appels d'offres</h2>
-                <p>
-                  Vérifiez chaque brouillon, puis publiez-le : il est ouvert aux soumissionnaires et publié automatiquement sur Facebook.
-                </p>
+          {/* ===================== PUBLICATION ===================== */}
+          {activeMenu === "publication" && (
+            <>
+              <div className="spat-kpi-row">
+                <StatCard icon={Clock} tone="warning" label="À publier" value={aPublier.length} detail="Brouillons en attente" />
+                <StatCard icon={Megaphone} label="Actuellement publiés" value={dejaPublies.length} detail="Ouverts aux soumissionnaires" />
+                <StatCard icon={AlertTriangle} tone="danger" label="Échéance dépassée" value={stats.enRetard} detail="Appels à clôturer" />
               </div>
 
-              <button className="resp-primary-button" onClick={ouvrirCreation}>
-                <Plus size={18} />
-                Créer un appel
-              </button>
-            </div>
+              <h3 className="spat-section-title">
+                Brouillons à publier <span>{aPublier.length}</span>
+              </h3>
 
-            <div className="rx-pub-summary">
-              <div className="rx-pub-kpi">
-                <Clock size={28} color="#f59e0b" />
-                <div>
-                  <b>{aPublier.length}</b>
-                  <span>À publier</span>
-                </div>
+              <div className="spat-pub-grid">
+                {aPublier.map((appel) => {
+                  const { verifs, pret } = analyserBrouillon(appel, completude[appel.idAppelOffre]);
+                  const occupe = busyId === appel.idAppelOffre;
+
+                  return (
+                    <article className="spat-pub-card is-draft" key={appel.idAppelOffre}>
+                      <div className="spat-pub-top">
+                        <span className="spat-mono spat-ref">{appel.reference || `AO-${appel.idAppelOffre}`}</span>
+                        <StatusBadge statut="BROUILLON" />
+                      </div>
+
+                      <h4>{appel.objet}</h4>
+
+                      <div className="spat-pub-meta">
+                        <div>
+                          <span>Lieu</span>
+                          <strong>{appel.lieuExecution || "Non renseigné"}</strong>
+                        </div>
+                        <div>
+                          <span>Date limite</span>
+                          <strong>{formatDateHeure(appel.dateLimiteDepot)}</strong>
+                        </div>
+                      </div>
+
+                      <ul className="spat-checklist">
+                        {verifs.map(([ok, texte]) => (
+                          <li key={texte}>
+                            {ok ? <Check size={16} className="ok" /> : <X size={16} className="ko" />}
+                            {texte}
+                          </li>
+                        ))}
+                      </ul>
+
+                      <div className="spat-pub-actions">
+                        <button
+                          type="button"
+                          className="spat-button spat-button-success"
+                          disabled={!pret || occupe}
+                          onClick={() => executerAction(appel, "publier")}
+                          title={
+                            !pret
+                              ? "Complétez les informations obligatoires avant publication"
+                              : "Publier cet appel d'offres (et sur Facebook)"
+                          }
+                        >
+                          {occupe ? <RefreshCw size={16} className="spat-spin" /> : <Send size={16} />}
+                          {occupe ? "Vérification..." : "Publier"}
+                        </button>
+
+                        <button type="button" className="spat-button spat-button-secondary" onClick={() => ouvrirModification(appel)} disabled={occupe}>
+                          <Pencil size={16} /> Modifier
+                        </button>
+
+                        <button type="button" className="spat-button spat-button-secondary" onClick={() => afficherDetail(appel)}>
+                          <Eye size={16} /> Aperçu
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+
+                {aPublier.length === 0 && (
+                  <div className="spat-panel spat-empty" style={{ gridColumn: "1 / -1" }}>
+                    <CheckCircle2 size={32} />
+                    <strong>Aucun brouillon en attente</strong>
+                    <p>Créez un appel d'offres pour le publier ici.</p>
+                  </div>
+                )}
               </div>
 
-              <div className="rx-pub-kpi">
-                <Megaphone size={28} color="#1768e5" />
-                <div>
-                  <b>{dejaPublies.length}</b>
-                  <span>Actuellement publiés</span>
-                </div>
-              </div>
+              <h3 className="spat-section-title">
+                Appels publiés <span>{dejaPublies.length}</span>
+              </h3>
 
-              <div className="rx-pub-kpi">
-                <AlertTriangle size={28} color="#ef4444" />
-                <div>
-                  <b>{stats.enRetard}</b>
-                  <span>Échéance dépassée</span>
-                </div>
-              </div>
-            </div>
-
-            <h3 className="rx-section-title">
-              Brouillons à publier
-              <span>{aPublier.length}</span>
-            </h3>
-
-            <div className="rx-pub-grid">
-              {aPublier.map((appel) => {
-                const { verifs, pret } = analyserBrouillon(appel, completude[appel.idAppelOffre]);
-                const occupe = busyId === appel.idAppelOffre;
-
-                return (
-                  <article className="rx-pub-card is-draft" key={appel.idAppelOffre}>
-                    <div className="rx-pub-top">
-                      <span className="rx-pub-ref">{appel.reference || `AO-${appel.idAppelOffre}`}</span>
-                      <span className="resp-status brouillon">Brouillon</span>
+              <div className="spat-pub-grid">
+                {dejaPublies.map((appel) => (
+                  <article className="spat-pub-card" key={appel.idAppelOffre}>
+                    <div className="spat-pub-top">
+                      <span className="spat-mono spat-ref">{appel.reference || `AO-${appel.idAppelOffre}`}</span>
+                      {estEnRetard(appel)
+                        ? <StatusBadge tone="danger" label="Échéance dépassée" />
+                        : <StatusBadge statut="PUBLIE" />}
                     </div>
 
                     <h4>{appel.objet}</h4>
 
-                    <div className="rx-pub-meta">
+                    <div className="spat-pub-meta">
                       <div>
-                        <span>Lieu</span>
-                        <strong>{appel.lieuExecution || "Non renseigné"}</strong>
+                        <span>Publié le</span>
+                        <strong>{formatDate(appel.datePublication)}</strong>
                       </div>
-
                       <div>
                         <span>Date limite</span>
                         <strong>{formatDateHeure(appel.dateLimiteDepot)}</strong>
                       </div>
+                      <div>
+                        <span>Lieu</span>
+                        <strong>{appel.lieuExecution || "Non renseigné"}</strong>
+                      </div>
                     </div>
 
-                    <ul className="rx-checklist">
-                      {verifs.map(([ok, texte]) => (
-                        <li key={texte}>
-                          {ok ? <Check size={16} className="ok" /> : <X size={16} className="ko" />}
-                          {texte}
-                        </li>
-                      ))}
-                    </ul>
-
-                    <div className="rx-pub-actions">
-                      <button
-                        type="button"
-                        className="rx-btn-publish"
-                        disabled={!pret || occupe}
-                        onClick={() => executerAction(appel, "publier")}
-                        title={
-                          !pret
-                            ? "Complétez les informations obligatoires avant publication"
-                            : "Publier cet appel d'offres (et sur Facebook)"
-                        }
-                      >
-                        {occupe ? <RefreshCw size={17} className="resp-spin" /> : <Send size={17} />}
-                        {occupe ? "Vérification..." : "Publier"}
+                    <div className="spat-pub-actions">
+                      <button type="button" className="spat-button spat-button-secondary" onClick={() => afficherDetail(appel)}>
+                        <Eye size={16} /> Détails
                       </button>
 
                       <button
                         type="button"
-                        className="rx-btn-ghost"
-                        onClick={() => ouvrirModification(appel)}
-                        disabled={occupe}
+                        className="spat-button spat-button-secondary"
+                        onClick={() => republierFacebook(appel)}
+                        disabled={busyId === appel.idAppelOffre}
+                        title="Publier (ou republier) sur la page Facebook"
                       >
-                        <Pencil size={16} />
-                        Modifier
+                        <Send size={16} /> Facebook
                       </button>
 
-                      <button type="button" className="rx-btn-ghost" onClick={() => afficherDetail(appel)}>
-                        <Eye size={16} />
-                        Aperçu
+                      <button type="button" className="spat-button spat-button-secondary" onClick={() => executerAction(appel, "cloturer")}>
+                        <CheckCircle2 size={16} /> Clôturer
+                      </button>
+
+                      <button type="button" className="spat-button spat-button-outline-danger" onClick={() => executerAction(appel, "annuler")}>
+                        <Ban size={16} /> Annuler
                       </button>
                     </div>
                   </article>
-                );
-              })}
+                ))}
 
-              {aPublier.length === 0 && (
-                <div className="rx-empty">
-                  <CheckCircle2 size={34} />
-                  <p>Aucun brouillon en attente. Créez un appel d'offres pour le publier ici.</p>
-                </div>
-              )}
-            </div>
-
-            <h3 className="rx-section-title">
-              Appels publiés
-              <span>{dejaPublies.length}</span>
-            </h3>
-
-            <div className="rx-pub-grid">
-              {dejaPublies.map((appel) => (
-                <article className="rx-pub-card is-published" key={appel.idAppelOffre}>
-                  <div className="rx-pub-top">
-                    <span className="rx-pub-ref">{appel.reference || `AO-${appel.idAppelOffre}`}</span>
-
-                    <span className={`resp-status ${estEnRetard(appel) ? "annule" : "publie"}`}>
-                      {estEnRetard(appel) ? "Échéance dépassée" : "Publié"}
-                    </span>
+                {dejaPublies.length === 0 && (
+                  <div className="spat-panel spat-empty" style={{ gridColumn: "1 / -1" }}>
+                    <Megaphone size={32} />
+                    <strong>Aucun appel publié</strong>
+                    <p>Les appels d'offres publiés apparaîtront ici.</p>
                   </div>
+                )}
+              </div>
+            </>
+          )}
 
-                  <h4>{appel.objet}</h4>
-
-                  <div className="rx-pub-meta">
-                    <div>
-                      <span>Publié le</span>
-                      <strong>{formatDate(appel.datePublication)}</strong>
-                    </div>
-
-                    <div>
-                      <span>Date limite</span>
-                      <strong>{formatDateHeure(appel.dateLimiteDepot)}</strong>
-                    </div>
-
-                    <div>
-                      <span>Lieu</span>
-                      <strong>{appel.lieuExecution || "Non renseigné"}</strong>
-                    </div>
-                  </div>
-
-                  <div className="rx-pub-actions">
-                    <button className="rx-btn-ghost" onClick={() => afficherDetail(appel)}>
-                      <Eye size={16} />
-                      Détails
-                    </button>
-
-                    <button
-                      className="rx-btn-ghost"
-                      onClick={() => republierFacebook(appel)}
-                      disabled={busyId === appel.idAppelOffre}
-                      title="Publier (ou republier) sur la page Facebook"
-                    >
-                      <Send size={16} />
-                      Facebook
-                    </button>
-
-                    <button className="rx-btn-ghost" onClick={() => executerAction(appel, "cloturer")}>
-                      <CheckCircle2 size={16} />
-                      Clôturer
-                    </button>
-
-                    <button className="rx-btn-ghost rx-btn-danger" onClick={() => executerAction(appel, "annuler")}>
-                      <Ban size={16} />
-                      Annuler
-                    </button>
-                  </div>
-                </article>
-              ))}
-
-              {dejaPublies.length === 0 && (
-                <div className="rx-empty">
-                  <Megaphone size={34} />
-                  <p>Aucun appel d'offres n'est publié pour le moment.</p>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* RAPPORTS */}
-
-        {activeMenu === "rapports" && (
-          <section className="resp-content">
-            <div className="resp-page-intro">
-              <div>
-                <h2>Rapports et statistiques</h2>
-                <p>Vue synthétique des activités des appels d'offres.</p>
+          {/* ===================== SUIVI DES MARCHÉS ===================== */}
+          {activeMenu === "suivi" && (
+            <>
+              <div className="spat-stats-grid">
+                <StatCard icon={Activity} label="Marchés en cours" value={suiviStats.enCours} detail="Publiés, dans les délais" />
+                <StatCard icon={AlertTriangle} tone="danger" label="Échéance dépassée" value={suiviStats.retard} detail="À clôturer" />
+                <StatCard icon={FileCheck} tone="warning" label="À attribuer" value={suiviStats.aAttribuer} detail="Dossiers clôturés" />
+                <StatCard icon={CheckCircle2} tone="success" label="Marchés attribués" value={suiviStats.attribues} detail={`Sur ${stats.total} dossier(s)`} />
               </div>
 
-              <button className="resp-export-button" onClick={exporterCSV}>
-                <Download size={17} />
-                Exporter les données
-              </button>
-            </div>
-
-            <div className="resp-stats-grid resp-report-stats">
-              {[
-                { c: "blue", icon: FileText, v: stats.total, l: "Total des appels" },
-                { c: "green", icon: CheckCircle2, v: stats.attribues, l: "Marchés attribués" },
-                { c: "purple", icon: FileCheck, v: stats.clotures, l: "Dossiers clôturés" },
-                { c: "red", icon: AlertTriangle, v: stats.enRetard, l: "Dossiers en retard" },
-              ].map(({ c, icon: Icon, v, l }) => (
-                <div className={`resp-stat-card ${c}`} key={l}>
-                  <div className="resp-stat-icon">
-                    <Icon size={22} />
-                  </div>
-
-                  <div className="resp-stat-value">{v}</div>
-                  <div className="resp-stat-label">{l}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="rx-two">
-              <div className="resp-panel">
-                <div className="resp-panel-header">
+              <section className="spat-panel">
+                <div className="spat-panel-heading spat-panel-heading-wrap">
                   <div>
-                    <h3>Répartition par statut</h3>
-                    <p>État actuel de tous les appels d'offres</p>
+                    <h3>Avancement des marchés</h3>
+                    <p>{suiviListe.length} marché(s) · les dossiers à traiter apparaissent en premier.</p>
                   </div>
                 </div>
 
-                <div className="rx-chart-layout">
-                  <DonutChart segments={segments} total={stats.total} />
-
-                  <div className="rx-legend">
-                    {segments.map((s) => (
-                      <div className="rx-legend-row" key={s.key}>
-                        <i style={{ background: s.color }} />
-                        {s.label}
-                        <strong>{s.value}</strong>
-                        <small>{stats.total ? Math.round((s.value / stats.total) * 100) : 0}%</small>
-                      </div>
-                    ))}
+                <div className="spat-table-tools">
+                  <div className="spat-search">
+                    <Search size={18} />
+                    <input
+                      type="search"
+                      placeholder="Rechercher par référence, objet, lieu..."
+                      value={suiviSearch}
+                      onChange={(e) => setSuiviSearch(e.target.value)}
+                    />
                   </div>
+
+                  <label className="spat-select">
+                    <Filter size={17} />
+                    <select value={suiviFiltre} onChange={(e) => setSuiviFiltre(e.target.value)}>
+                      <option value="">Tous les marchés</option>
+                      <option value="RETARD">Échéance dépassée</option>
+                      <option value="BROUILLON">Brouillon</option>
+                      <option value="PUBLIE">Publié</option>
+                      <option value="CLOTURE">Clôturé</option>
+                      <option value="ATTRIBUE">Attribué</option>
+                      <option value="ANNULE">Annulé</option>
+                    </select>
+                  </label>
                 </div>
+
+                <div className="spat-table-wrapper">
+                  <table className="spat-table">
+                    <thead>
+                      <tr>
+                        <th>Référence</th>
+                        <th>Marché</th>
+                        <th>Progression</th>
+                        <th>Échéance</th>
+                        <th>Statut</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {suiviListe.map((appel) => {
+                        const s = statutDe(appel);
+                        const e = echeance(appel);
+                        const occupe = busyId === appel.idAppelOffre;
+
+                        return (
+                          <tr key={appel.idAppelOffre}>
+                            <td className="spat-mono spat-ref">{appel.reference || `AO-${appel.idAppelOffre}`}</td>
+                            <td className="spat-cell-title">
+                              <strong>{appel.objet}</strong>
+                              <small>{appel.lieuExecution || "Lieu non renseigné"}</small>
+                            </td>
+                            <td><Progression appel={appel} /></td>
+                            <td>
+                              <StatusBadge label={e.label} tone={e.tone} />
+                              <div className="spat-muted" style={{ marginTop: 4, fontSize: 11.5 }}>
+                                {formatDate(appel.dateLimiteDepot)}
+                              </div>
+                            </td>
+                            <td><StatusBadge statut={appel.statut} /></td>
+                            <td>
+                              <div className="spat-row-actions">
+                                <button type="button" className="spat-icon-button spat-edit-button" title="Voir le suivi" onClick={() => setSuiviSelected(appel)}>
+                                  <Eye size={16} />
+                                </button>
+                                {s === "PUBLIE" && (
+                                  <button type="button" className="spat-icon-button spat-ok-button" title="Clôturer" disabled={occupe} onClick={() => executerAction(appel, "cloturer")}>
+                                    <Clock size={16} />
+                                  </button>
+                                )}
+                                {s === "CLOTURE" && (
+                                  <button type="button" className="spat-icon-button spat-ok-button" title="Attribuer" disabled={occupe} onClick={() => executerAction(appel, "attribuer")}>
+                                    <FileCheck size={16} />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {suiviListe.length === 0 && (
+                        <tr>
+                          <td colSpan="6">
+                            <div className="spat-empty">
+                              <Activity size={30} />
+                              <strong>{appels.length === 0 ? "Aucun marché à suivre" : "Aucun résultat trouvé"}</strong>
+                              <p>
+                                {appels.length === 0
+                                  ? "Les appels d'offres créés apparaîtront ici avec leur avancement."
+                                  : "Modifiez la recherche ou le filtre."}
+                              </p>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* ===================== RAPPORTS ===================== */}
+          {activeMenu === "rapports" && (
+            <>
+              <div className="spat-stats-grid">
+                <StatCard icon={FileText} label="Total des appels" value={stats.total} detail="Tous statuts confondus" />
+                <StatCard icon={CheckCircle2} tone="success" label="Marchés attribués" value={stats.attribues} detail="Décisions enregistrées" />
+                <StatCard icon={FileCheck} label="Dossiers clôturés" value={stats.clotures} detail="Dépôts terminés" />
+                <StatCard icon={AlertTriangle} tone="danger" label="Dossiers en retard" value={stats.enRetard} detail="Dates limites dépassées" />
               </div>
 
-              <div className="resp-panel">
-                <div className="resp-panel-header">
+              <div className="spat-two">
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Répartition par statut</h3>
+                      <p>État actuel de tous les appels d'offres.</p>
+                    </div>
+                  </div>
+                  <div className="spat-chart-layout">
+                    <DonutChart segments={segments} total={stats.total} />
+                    <Legend segments={segments} total={stats.total} />
+                  </div>
+                </section>
+
+                <section className="spat-panel">
+                  <div className="spat-panel-heading">
+                    <div>
+                      <h3>Échéances sur 6 mois</h3>
+                      <p>Nombre de dates limites par mois.</p>
+                    </div>
+                  </div>
+                  <ColumnChart data={parMois} />
+                </section>
+              </div>
+
+              <section className="spat-panel">
+                <div className="spat-panel-heading">
                   <div>
-                    <h3>Échéances sur 6 mois</h3>
-                    <p>Nombre de dates limites par mois</p>
+                    <h3>Rapport détaillé</h3>
+                    <p>Part de chaque statut dans le total.</p>
                   </div>
                 </div>
+                <BarList
+                  emptyText="Aucune donnée."
+                  data={segments.map((s) => ({ label: s.label, value: s.value, color: s.color }))}
+                />
+              </section>
+            </>
+          )}
 
-                <ColumnChart data={parMois} />
-              </div>
-            </div>
-
-            <div className="resp-panel resp-report-panel">
-              <div className="resp-panel-header">
-                <div>
-                  <h3>Rapport détaillé</h3>
-                  <p>Part de chaque statut dans le total</p>
-                </div>
-              </div>
-
-              <BarList
-                emptyText="Aucune donnée."
-                data={segments.map((s) => ({ label: s.label, value: s.value, color: s.color }))}
-              />
-            </div>
-          </section>
-        )}
-
-        <footer className="resp-footer">
-          <span>© {maintenant ? maintenant.getFullYear() : ""} SPAT - Port de Toamasina</span>
-          <span>Plateforme de gestion des appels d'offres</span>
-        </footer>
+          <footer className="spat-footer">
+            <span>© {maintenant ? maintenant.getFullYear() : ""} SPAT - Port de Toamasina</span>
+            <span>Plateforme de gestion des appels d'offres</span>
+          </footer>
+        </section>
       </main>
 
-      {/* MODAL CRÉATION / MODIFICATION */}
-
+      {/* ===================== MODALE CRÉATION / MODIFICATION ===================== */}
       {modalOpen && (
-        <div className="resp-modal-overlay" onMouseDown={fermerModal}>
-          <div className="resp-modal resp-large-modal" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="resp-modal-header">
+        <div
+          className="spat-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) fermerModal();
+          }}
+        >
+          <section className="spat-modal spat-modal-lg" role="dialog" aria-modal="true">
+            <div className="spat-modal-heading">
               <div>
-                <span className="resp-modal-kicker">GESTION DES MARCHÉS</span>
-
+                <span className="spat-modal-kicker">GESTION DES MARCHÉS</span>
                 <h2>{editingId ? "Modifier l'appel d'offres" : "Nouvel appel d'offres"}</h2>
-
-                <p>
-                  Référence, objet, pièces requises, photos et date limite de dépôt.
-                </p>
               </div>
-
-              <button className="resp-modal-close" onClick={fermerModal}>
-                <X size={21} />
+              <button type="button" className="spat-icon-button" onClick={fermerModal} disabled={saving}>
+                <X size={19} />
               </button>
             </div>
 
-            <form onSubmit={enregistrerAppel}>
-              {modalError && (
-                <div className="rx-modal-error">
-                  <AlertTriangle size={17} />
-                  <span>{modalError}</span>
-                </div>
-              )}
+            {modalError && (
+              <div className="spat-alert spat-alert-error" role="alert">
+                <AlertCircle size={19} />
+                <span>{modalError}</span>
+              </div>
+            )}
 
-              <div className="resp-form-grid">
-                <div className="resp-form-group full">
-                  <label>Référence *</label>
-
+            <form className="spat-form" onSubmit={enregistrerAppel}>
+              <div className="spat-form-grid">
+                <label className="spat-full">
+                  Référence 
                   <input
                     name="reference"
                     value={form.reference}
@@ -2018,11 +2037,10 @@ export default function ResponsablePage() {
                     maxLength={50}
                     required
                   />
-                </div>
+                </label>
 
-                <div className="resp-form-group full">
-                  <label>Objet de l'appel d'offres *</label>
-
+                <label className="spat-full">
+                  Objet de l'appel d'offres 
                   <input
                     name="objet"
                     value={form.objet}
@@ -2031,11 +2049,10 @@ export default function ResponsablePage() {
                     maxLength={255}
                     required
                   />
-                </div>
+                </label>
 
-                <div className="resp-form-group full">
-                  <label>Description</label>
-
+                <label className="spat-full">
+                  Description
                   <textarea
                     name="description"
                     value={form.description}
@@ -2043,11 +2060,10 @@ export default function ResponsablePage() {
                     placeholder="Décrivez les besoins et les caractéristiques du marché..."
                     rows={4}
                   />
-                </div>
+                </label>
 
-                <div className="resp-form-group">
-                  <label>Date limite de dépôt *</label>
-
+                <label>
+                  Date limite de dépôt 
                   <input
                     type="datetime-local"
                     name="dateLimiteDepot"
@@ -2055,11 +2071,10 @@ export default function ResponsablePage() {
                     onChange={modifierChamp}
                     required
                   />
-                </div>
+                </label>
 
-                <div className="resp-form-group">
-                  <label>Lieu d'exécution</label>
-
+                <label>
+                  Lieu d'exécution
                   <input
                     name="lieuExecution"
                     value={form.lieuExecution}
@@ -2067,37 +2082,30 @@ export default function ResponsablePage() {
                     maxLength={255}
                     placeholder="Exemple : Port de Toamasina"
                   />
-                </div>
+                </label>
               </div>
 
               {/* PIÈCES REQUISES */}
-
-              <section className="rx-builder-section">
-                <div className="rx-builder-heading">
+              <section className="spat-builder">
+                <div className="spat-builder-heading">
                   <div>
-                    <h3>
-                      <ClipboardList size={19} />
-                      Pièces requises pour le dépôt
-                    </h3>
-
+                    <h3><ClipboardList size={19} /> Pièces requises pour le dépôt</h3>
                     <p>Le soumissionnaire devra joindre ces documents à son offre.</p>
                   </div>
 
-                  <button type="button" className="rx-btn-add" onClick={ajouterPieceForm}>
-                    <Plus size={16} />
-                    Ajouter une pièce
+                  <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={ajouterPieceForm}>
+                    <Plus size={16} /> Ajouter une pièce
                   </button>
                 </div>
 
-                <div className="rx-builder-list">
+                <div className="spat-builder-list">
                   {piecesForm.map((piece, index) => (
-                    <div className="rx-builder-item" key={`piece-${index}`}>
-                      <div className="rx-builder-number">{index + 1}</div>
+                    <div className="spat-builder-item" key={`piece-${index}`}>
+                      <div className="spat-builder-number">{index + 1}</div>
 
-                      <div className="rx-builder-fields">
+                      <div className="spat-builder-fields">
                         <label>
-                          Nom de la pièce *
-
+                          Nom de la pièce 
                           <input
                             value={piece.nomPiece}
                             onChange={(e) => modifierPieceForm(index, "nomPiece", e.target.value)}
@@ -2108,7 +2116,6 @@ export default function ResponsablePage() {
 
                         <label>
                           Description (facultatif)
-
                           <input
                             value={piece.description}
                             onChange={(e) => modifierPieceForm(index, "description", e.target.value)}
@@ -2116,24 +2123,23 @@ export default function ResponsablePage() {
                           />
                         </label>
 
-                        <label className="rx-required-check">
+                        <label className="spat-check">
                           <input
                             type="checkbox"
                             checked={!!piece.obligatoire}
                             onChange={(e) => modifierPieceForm(index, "obligatoire", e.target.checked)}
                           />
-
                           Document obligatoire
                         </label>
                       </div>
 
                       <button
                         type="button"
-                        className="rx-remove-item"
+                        className="spat-icon-button spat-delete-button"
                         onClick={() => supprimerPieceForm(index)}
                         title="Supprimer cette pièce"
                       >
-                        <Trash2 size={17} />
+                        <Trash2 size={16} />
                       </button>
                     </div>
                   ))}
@@ -2141,28 +2147,20 @@ export default function ResponsablePage() {
               </section>
 
               {/* PHOTOS */}
-
-              <section className="rx-builder-section">
-                <div className="rx-builder-heading">
+              <section className="spat-builder">
+                <div className="spat-builder-heading">
                   <div>
-                    <h3>
-                      <ImagePlus size={19} />
-                      Photos
-                    </h3>
-
-                    <p>
-                      Choisissez des images depuis votre ordinateur (max {MAX_PHOTOS}, 5 Mo chacune).
-                    </p>
+                    <h3><ImagePlus size={19} /> Photos</h3>
+                    <p>Choisissez des images depuis votre ordinateur (max {MAX_PHOTOS}, 5 Mo chacune).</p>
                   </div>
 
                   <button
                     type="button"
-                    className="rx-btn-add"
+                    className="spat-button spat-button-secondary spat-button-sm"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={photosForm.length >= MAX_PHOTOS || saving}
                   >
-                    <Plus size={16} />
-                    Choisir des photos
+                    <Plus size={16} /> Choisir des photos
                   </button>
 
                   <input
@@ -2176,14 +2174,13 @@ export default function ResponsablePage() {
                 </div>
 
                 {photosForm.length === 0 ? (
-                  <p className="rx-field-hint">Aucune photo sélectionnée.</p>
+                  <p className="spat-muted">Aucune photo sélectionnée.</p>
                 ) : (
-                  <div className="rx-photo-grid">
+                  <div className="spat-photo-grid">
                     {photosForm.map((p) => (
-                      <div className="rx-photo-item" key={p.id}>
+                      <div className="spat-photo-item" key={p.id}>
                         <img src={p.preview} alt={p.file.name} />
-                        <span className="rx-photo-name">{p.file.name}</span>
-
+                        <span className="spat-photo-name">{p.file.name}</span>
                         <button
                           type="button"
                           onClick={() => retirerPhoto(p.id)}
@@ -2198,192 +2195,271 @@ export default function ResponsablePage() {
                 )}
               </section>
 
-              <div className="resp-form-note">
-                <AlertTriangle size={16} />
-
-                Le dossier est enregistré au statut Brouillon ; pour être publié (et diffusé sur Facebook),
-                il doit contenir une référence, une date limite future et au moins une pièce requise.
-              </div>
-
-              <div className="resp-modal-actions">
-                <button
-                  type="button"
-                  className="resp-secondary-button"
-                  onClick={fermerModal}
-                  disabled={saving}
-                >
+             
+              <div className="spat-modal-footer">
+                <button type="button" className="spat-button spat-button-secondary" onClick={fermerModal} disabled={saving}>
                   Annuler
                 </button>
 
-                <button type="submit" className="resp-primary-button" disabled={saving || !editReady}>
-                  {saving ? (
-                    <>
-                      <RefreshCw size={17} className="resp-spin" />
-                      Enregistrement...
-                    </>
-                  ) : !editReady && !modalError ? (
-                    <>
-                      <RefreshCw size={17} className="resp-spin" />
-                      Chargement...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 size={18} />
-                      {editingId ? "Enregistrer les modifications" : "Créer l'appel d'offres"}
-                    </>
-                  )}
+                <button type="submit" className="spat-button spat-button-primary" disabled={saving || !editReady}>
+                  {saving || (!editReady && !modalError)
+                    ? <RefreshCw size={16} className="spat-spin" />
+                    : <Save size={16} />}
+                  {saving
+                    ? "Enregistrement..."
+                    : !editReady && !modalError
+                      ? "Chargement..."
+                      : editingId ? "Enregistrer les modifications" : "Créer l'appel d'offres"}
                 </button>
               </div>
             </form>
-          </div>
+          </section>
         </div>
       )}
 
-      {/* MODAL DÉTAILS */}
-
+      {/* ===================== MODALE DÉTAILS ===================== */}
       {detailOpen && selectedAppel && (
-        <div className="resp-modal-overlay" onMouseDown={() => setDetailOpen(false)}>
-          <div className="resp-modal resp-detail-modal" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="resp-modal-header">
+        <div
+          className="spat-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setDetailOpen(false);
+          }}
+        >
+          <section className="spat-modal spat-modal-lg" role="dialog" aria-modal="true">
+            <div className="spat-modal-heading">
               <div>
-                <span className="resp-modal-kicker">DÉTAIL DU DOSSIER</span>
-
+                <span className="spat-modal-kicker">DÉTAIL DU DOSSIER</span>
                 <h2>{selectedAppel.objet}</h2>
-
-                <p>{selectedAppel.reference || `AO-${selectedAppel.idAppelOffre}`}</p>
+                <p className="spat-muted">{selectedAppel.reference || `AO-${selectedAppel.idAppelOffre}`}</p>
               </div>
-
-              <button className="resp-modal-close" onClick={() => setDetailOpen(false)}>
-                <X size={21} />
+              <button type="button" className="spat-icon-button" onClick={() => setDetailOpen(false)}>
+                <X size={19} />
               </button>
             </div>
 
-            <div className="resp-detail-status">
-              <span className={`resp-status ${getStatusClass(selectedAppel.statut)}`}>
-                {getStatusLabel(selectedAppel.statut)}
-              </span>
-            </div>
+            <StatusBadge statut={selectedAppel.statut} />
 
-            <div className="resp-detail-grid">
-              <div className="resp-detail-item">
+            <div className="spat-detail-grid">
+              <div className="spat-detail-item">
                 <span>Référence</span>
                 <strong>{selectedAppel.reference || "—"}</strong>
               </div>
-
-              <div className="resp-detail-item">
+              <div className="spat-detail-item">
                 <span>Date de publication</span>
                 <strong>{formatDate(selectedAppel.datePublication)}</strong>
               </div>
-
-              <div className="resp-detail-item">
+              <div className="spat-detail-item">
                 <span>Date limite de dépôt</span>
                 <strong>{formatDateHeure(selectedAppel.dateLimiteDepot)}</strong>
               </div>
-
-              <div className="resp-detail-item">
+              <div className="spat-detail-item">
                 <span>Lieu d'exécution</span>
                 <strong>{selectedAppel.lieuExecution || "Non renseigné"}</strong>
               </div>
-
-              <div className="resp-detail-item full">
+              <div className="spat-detail-item full">
                 <span>Description</span>
                 <p>{selectedAppel.description || "Aucune description disponible."}</p>
               </div>
             </div>
 
-            <div className="rx-detail-block">
-              <h4>
-                <ClipboardList size={17} />
-                Pièces requises
-              </h4>
+            <div className="spat-detail-block">
+              <h4><ClipboardList size={17} /> Pièces requises</h4>
 
               {detailData.loading ? (
-                <p className="rx-muted">Chargement...</p>
+                <p className="spat-muted">Chargement...</p>
               ) : detailData.error ? (
-                <p className="rx-muted">Impossible de charger : {detailData.error}</p>
+                <p className="spat-muted">Impossible de charger : {detailData.error}</p>
               ) : detailData.pieces.length === 0 ? (
-                <p className="rx-muted">Aucune pièce requise définie.</p>
+                <p className="spat-muted">Aucune pièce requise définie.</p>
               ) : (
-                <ul className="rx-detail-list">
+                <ul className="spat-detail-list">
                   {detailData.pieces.map((p) => (
                     <li key={p.idPiece}>
                       <div>
                         {p.nomPiece}
                         {p.description && <small>{p.description}</small>}
                       </div>
-
-                      <span className={`rx-tag ${p.obligatoire === false ? "opt" : ""}`}>
-                        {p.obligatoire === false ? "Facultatif" : "Obligatoire"}
-                      </span>
+                      <StatusBadge
+                        tone={p.obligatoire === false ? "neutral" : "info"}
+                        label={p.obligatoire === false ? "Facultatif" : "Obligatoire"}
+                      />
                     </li>
                   ))}
                 </ul>
               )}
             </div>
 
-            <div className="resp-modal-actions">
-              <button className="resp-secondary-button" onClick={() => setDetailOpen(false)}>
+            <div className="spat-modal-footer">
+              <button type="button" className="spat-button spat-button-secondary" onClick={() => setDetailOpen(false)}>
                 Fermer
               </button>
 
               {selectedAppel.statut === "BROUILLON" && (
                 <>
                   <button
-                    className="resp-secondary-button"
+                    type="button"
+                    className="spat-button spat-button-secondary"
                     onClick={() => {
                       setDetailOpen(false);
                       ouvrirModification(selectedAppel);
                     }}
                   >
-                    <Pencil size={17} />
-                    Modifier
+                    <Pencil size={16} /> Modifier
                   </button>
 
                   <button
-                    className="resp-primary-button"
+                    type="button"
+                    className="spat-button spat-button-primary"
                     onClick={() => {
                       setDetailOpen(false);
                       executerAction(selectedAppel, "publier");
                     }}
                   >
-                    <Send size={17} />
-                    Publier
+                    <Send size={16} /> Publier
                   </button>
                 </>
               )}
 
               <button
-                className="resp-secondary-button"
-                style={{ color: "#ef4444", borderColor: "#ef4444" }}
+                type="button"
+                className="spat-button spat-button-outline-danger"
                 onClick={() => {
                   setDetailOpen(false);
                   supprimerAppel(selectedAppel);
                 }}
               >
-                <Trash2 size={17} />
-                Supprimer
+                <Trash2 size={16} /> Supprimer
               </button>
             </div>
-          </div>
+          </section>
         </div>
       )}
 
-      {/* CONFIRMATION */}
+      {/* ===================== MODALE SUIVI ===================== */}
+      {suiviSelected && (
+        <div
+          className="spat-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSuiviSelected(null);
+          }}
+        >
+          <section className="spat-modal spat-modal-lg" role="dialog" aria-modal="true">
+            <div className="spat-modal-heading">
+              <div>
+                <span className="spat-modal-kicker">SUIVI DU MARCHÉ</span>
+                <h2>{suiviSelected.objet}</h2>
+                <p className="spat-muted">{suiviSelected.reference || `AO-${suiviSelected.idAppelOffre}`}</p>
+              </div>
+              <button type="button" className="spat-icon-button" onClick={() => setSuiviSelected(null)}>
+                <X size={19} />
+              </button>
+            </div>
 
+            <div className="spat-pub-top" style={{ justifyContent: "flex-start" }}>
+              <StatusBadge statut={suiviSelected.statut} />
+              <StatusBadge label={echeance(suiviSelected).label} tone={echeance(suiviSelected).tone} />
+            </div>
+
+            <Progression appel={suiviSelected} grand />
+
+            <div className="spat-detail-grid">
+              <div className="spat-detail-item">
+                <span>Date de publication</span>
+                <strong>{formatDate(suiviSelected.datePublication)}</strong>
+              </div>
+              <div className="spat-detail-item">
+                <span>Date limite de dépôt</span>
+                <strong>{formatDateHeure(suiviSelected.dateLimiteDepot)}</strong>
+              </div>
+              <div className="spat-detail-item">
+                <span>Lieu d'exécution</span>
+                <strong>{suiviSelected.lieuExecution || "Non renseigné"}</strong>
+              </div>
+              <div className="spat-detail-item">
+                <span>Prochaine étape</span>
+                <strong>{prochaineEtape(suiviSelected)}</strong>
+              </div>
+              <div className="spat-detail-item full">
+                <span>Description</span>
+                <p>{suiviSelected.description || "Aucune description disponible."}</p>
+              </div>
+            </div>
+
+            <div className="spat-modal-footer">
+              <button type="button" className="spat-button spat-button-secondary" onClick={() => setSuiviSelected(null)}>
+                Fermer
+              </button>
+
+              {statutDe(suiviSelected) === "CLOTURE" && (
+                <button type="button" className="spat-button spat-button-secondary" onClick={() => router.push("/dashboard/responsable/listetransmise")}>
+                  <Inbox size={16} /> Voir les listes transmises
+                </button>
+              )}
+
+              {statutDe(suiviSelected) === "ATTRIBUE" && (
+                <button type="button" className="spat-button spat-button-secondary" onClick={() => router.push("/dashboard/responsable/contrat")}>
+                  <FileSignature size={16} /> Aller aux contrats
+                </button>
+              )}
+
+              {statutDe(suiviSelected) === "PUBLIE" && (
+                <button
+                  type="button"
+                  className="spat-button spat-button-primary"
+                  onClick={() => {
+                    const a = suiviSelected;
+                    setSuiviSelected(null);
+                    executerAction(a, "cloturer");
+                  }}
+                >
+                  <Clock size={16} /> Clôturer
+                </button>
+              )}
+
+              {statutDe(suiviSelected) === "CLOTURE" && (
+                <button
+                  type="button"
+                  className="spat-button spat-button-primary"
+                  onClick={() => {
+                    const a = suiviSelected;
+                    setSuiviSelected(null);
+                    executerAction(a, "attribuer");
+                  }}
+                >
+                  <FileCheck size={16} /> Attribuer
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ===================== CONFIRMATION ===================== */}
       {confirmState && (
-        <div className="rx-confirm-overlay" onMouseDown={() => setConfirmState(null)}>
-          <div className="rx-confirm" onMouseDown={(e) => e.stopPropagation()}>
-            <h3>{confirmState.title}</h3>
-            <p>{confirmState.message}</p>
+        <div
+          className="spat-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirmState(null);
+          }}
+        >
+          <section className="spat-modal spat-modal-sm" role="alertdialog" aria-modal="true">
+            <div className="spat-modal-heading">
+              <div>
+                <span className="spat-modal-kicker">CONFIRMATION</span>
+                <h2>{confirmState.title}</h2>
+              </div>
+            </div>
 
-            <div className="rx-confirm-actions">
-              <button className="rx-btn-ghost" onClick={() => setConfirmState(null)}>
+            <p className="spat-confirm-text">{confirmState.message}</p>
+
+            <div className="spat-modal-footer">
+              <button type="button" className="spat-button spat-button-secondary" onClick={() => setConfirmState(null)}>
                 Retour
               </button>
 
               <button
-                className="rx-btn-publish"
-                style={confirmState.danger ? { background: "#ef4444" } : undefined}
+                type="button"
+                className={`spat-button ${confirmState.danger ? "spat-button-danger" : "spat-button-primary"}`}
                 onClick={() => {
                   const fn = confirmState.onConfirm;
                   setConfirmState(null);
@@ -2393,7 +2469,7 @@ export default function ResponsablePage() {
                 {confirmState.confirmLabel || "Confirmer"}
               </button>
             </div>
-          </div>
+          </section>
         </div>
       )}
     </div>

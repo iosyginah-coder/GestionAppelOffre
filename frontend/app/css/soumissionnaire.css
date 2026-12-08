@@ -1236,3 +1236,61 @@
 .sp-hero-text {
   min-width: 0;
 }
+/* ==========================================================
+   SCROLL GLOBAL DE LA PAGE
+   ========================================================== */
+
+html {
+  height: 100%;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100%;
+  overflow-y: auto;
+  margin: 0;
+}
+
+.sp-page {
+  min-height: 100vh;
+  height: auto;
+  overflow-y: visible;
+}
+
+/* Scroll dans le formulaire popup */
+.sp-modal {
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+}
+
+.sp-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Barre de défilement personnalisée */
+.sp-modal-body::-webkit-scrollbar,
+.sp-page::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sp-modal-body::-webkit-scrollbar-thumb,
+.sp-page::-webkit-scrollbar-thumb {
+  background: #b8c5d3;
+  border-radius: 10px;
+}
+
+.sp-modal-body::-webkit-scrollbar-thumb:hover,
+.sp-page::-webkit-scrollbar-thumb:hover {
+  background: #1553a1;
+}
+
+/* Firefox */
+.sp-modal-body,
+.sp-page {
+  scrollbar-width: thin;
+  scrollbar-color: #b8c5d3 transparent;
+} 
