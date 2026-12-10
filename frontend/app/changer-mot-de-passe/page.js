@@ -1,7 +1,6 @@
-
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useId, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   LockKeyhole,
@@ -20,6 +19,25 @@ const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
 ).replace(/\/$/, "");
 
+const LOGO_SPAT_SRC = "/spat.png";
+
+function LogoSpat({ className = "mdp-logo-img", alt = "Logo SPAT", fallbackSize = 34 }) {
+  const [erreurChargement, setErreurChargement] = useState(false);
+
+  if (erreurChargement) {
+    return <ShieldCheck size={fallbackSize} aria-hidden="true" />;
+  }
+
+  return (
+    <img
+      src={LOGO_SPAT_SRC}
+      alt={alt}
+      className={className}
+      onError={() => setErreurChargement(true)}
+    />
+  );
+}
+
 function ChampMotDePasse({
   label,
   valeur,
@@ -28,20 +46,26 @@ function ChampMotDePasse({
   setVisible,
   placeholder,
   disabled,
+  autoComplete = "new-password",
 }) {
+  const inputId = useId();
+
   return (
     <div className="mdp-champ-groupe">
-      <label>{label}</label>
+      <label htmlFor={inputId}>{label}</label>
 
       <div className="mdp-input-wrapper">
-        <LockKeyhole className="mdp-input-icon" size={19} />
+        <span className="mdp-input-icon" aria-hidden="true">
+          <LockKeyhole size={19} />
+        </span>
 
         <input
+          id={inputId}
           type={visible ? "text" : "password"}
           value={valeur}
           onChange={(e) => setValeur(e.target.value)}
           placeholder={placeholder}
-          autoComplete="off"
+          autoComplete={autoComplete}
           required
           disabled={disabled}
         />
@@ -49,8 +73,13 @@ function ChampMotDePasse({
         <button
           type="button"
           className="mdp-bouton-oeil"
-          onClick={() => setVisible(!visible)}
-          aria-label={visible ? "Masquer" : "Afficher"}
+          onClick={() => setVisible((prev) => !prev)}
+          aria-label={
+            visible
+              ? `Masquer ${label.toLowerCase()}`
+              : `Afficher ${label.toLowerCase()}`
+          }
+          aria-pressed={visible}
           disabled={disabled}
         >
           {visible ? <EyeOff size={19} /> : <Eye size={19} />}
@@ -125,25 +154,21 @@ function FormulaireChangementMotDePasse() {
     try {
       setChargement(true);
 
-      const response = await fetch(
-        `${API_URL}/api/auth/change-password`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            token,
-            ancienMotDePasse,
-            nouveauMotDePasse,
-          }),
-        }
-      );
+      const response = await fetch(`${API_URL}/api/auth/change-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          token,
+          ancienMotDePasse,
+          nouveauMotDePasse,
+        }),
+      });
 
       const texte = await response.text();
-
       let data = {};
 
       try {
@@ -155,22 +180,20 @@ function FormulaireChangementMotDePasse() {
       if (!response.ok) {
         throw new Error(
           data.message ||
-          data.detail ||
-          data.error ||
-          data.title ||
-          `Erreur du serveur : ${response.status}`
+            data.detail ||
+            data.error ||
+            data.title ||
+            `Erreur du serveur : ${response.status}`
         );
       }
 
       setSucces(
-        data.message ||
-        "Votre mot de passe a été modifié avec succès."
+        data.message || "Votre mot de passe a été modifié avec succès."
       );
 
       setAncienMotDePasse("");
       setNouveauMotDePasse("");
       setConfirmation("");
-
     } catch (error) {
       console.error("Erreur changement mot de passe :", error);
 
@@ -188,41 +211,40 @@ function FormulaireChangementMotDePasse() {
 
   return (
     <main className="mdp-page">
-      <div className="mdp-decoration mdp-decoration-un" />
-      <div className="mdp-decoration mdp-decoration-deux" />
-      <div className="mdp-decoration mdp-decoration-trois" />
+      <div className="mdp-decoration mdp-decoration-un" aria-hidden="true" />
+      <div className="mdp-decoration mdp-decoration-deux" aria-hidden="true" />
+      <div className="mdp-decoration mdp-decoration-trois" aria-hidden="true" />
 
-      <section className="mdp-carte">
-
+      <section className="mdp-carte" aria-labelledby="titre-changement-mdp">
         <div className="mdp-logo">
-          <ShieldCheck size={36} />
+          <LogoSpat
+            className="mdp-logo-img"
+            alt="Logo SPAT — Société du Port à Gestion Autonome de Toamasina"
+            fallbackSize={34}
+          />
         </div>
 
         <div className="mdp-entete">
-          <span className="mdp-sous-titre">
-            SPAT MADAGASCAR
-          </span>
 
-          <h1>Changer le mot de passe</h1>
+          <h1 id="titre-changement-mdp">Changer le mot de passe</h1>
 
           <p>
-            Remplacez votre mot de passe temporaire par
-            un nouveau mot de passe personnel.
+            Remplacez votre mot de passe temporaire par un nouveau mot de passe
+            personnel sécurisé.
           </p>
         </div>
 
         {!token ? (
-          <div className="mdp-message mdp-message-erreur">
-            <AlertCircle size={21} />
+          <div className="mdp-message mdp-message-erreur" role="alert">
+            <AlertCircle size={21} aria-hidden="true" />
             <span>
               Le lien est invalide. Utilisez le lien reçu par e-mail.
             </span>
           </div>
         ) : succes ? (
-          <div className="mdp-confirmation">
-
+          <div className="mdp-confirmation" role="status">
             <div className="mdp-icone-succes">
-              <CheckCircle2 size={44} />
+              <CheckCircle2 size={44} aria-hidden="true" />
             </div>
 
             <h2>Mot de passe modifié !</h2>
@@ -235,20 +257,18 @@ function FormulaireChangementMotDePasse() {
               onClick={() => router.push("/")}
             >
               Retour à la connexion
-              <ArrowRight size={19} />
+              <ArrowRight size={19} aria-hidden="true" />
             </button>
-
           </div>
         ) : (
           <form
             onSubmit={changerMotDePasse}
-            className="mdp-formulaire"
+            className="mdp-formulaire mdp-formulaire-blanc"
             noValidate
           >
-
             {erreur && (
-              <div className="mdp-message mdp-message-erreur">
-                <AlertCircle size={21} />
+              <div className="mdp-message mdp-message-erreur" role="alert">
+                <AlertCircle size={21} aria-hidden="true" />
                 <span>{erreur}</span>
               </div>
             )}
@@ -261,6 +281,7 @@ function FormulaireChangementMotDePasse() {
               setVisible={setVoirAncien}
               placeholder="Mot de passe reçu par e-mail"
               disabled={chargement}
+              autoComplete="current-password"
             />
 
             <ChampMotDePasse
@@ -271,13 +292,14 @@ function FormulaireChangementMotDePasse() {
               setVisible={setVoirNouveau}
               placeholder="Saisissez votre nouveau mot de passe"
               disabled={chargement}
+              autoComplete="new-password"
             />
 
             <div className="mdp-indications">
-              <ShieldCheck size={18} />
+              <ShieldCheck size={18} aria-hidden="true" />
               <span>
-                8 caractères minimum, une majuscule,
-                une minuscule et un chiffre.
+                8 caractères minimum, une majuscule, une minuscule et un
+                chiffre.
               </span>
             </div>
 
@@ -289,6 +311,7 @@ function FormulaireChangementMotDePasse() {
               setVisible={setVoirConfirmation}
               placeholder="Confirmez votre nouveau mot de passe"
               disabled={chargement}
+              autoComplete="new-password"
             />
 
             <button
@@ -301,26 +324,19 @@ function FormulaireChangementMotDePasse() {
                   <LoaderCircle
                     className="mdp-animation-rotation"
                     size={21}
+                    aria-hidden="true"
                   />
                   Modification en cours...
                 </>
               ) : (
                 <>
-                  <CheckCircle2 size={20} />
-                  Modifier mon mot de passe
+                  <CheckCircle2 size={20} aria-hidden="true" />
+                  MODIFIER
                 </>
               )}
             </button>
-
           </form>
         )}
-
-        <div className="mdp-pied">
-          <ShieldCheck size={17} />
-          <span>
-            Connexion sécurisée • SPAT Madagascar
-          </span>
-        </div>
 
       </section>
     </main>
@@ -336,6 +352,7 @@ export default function ChangerMotDePassePage() {
             <LoaderCircle
               size={36}
               className="mdp-animation-rotation"
+              aria-hidden="true"
             />
             <p>Chargement de la page sécurisée...</p>
           </div>

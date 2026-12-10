@@ -10,6 +10,9 @@ public interface UtilisateurRepository
 
     Optional<Utilisateur> findByMatricule(String matricule);
 
+    // NOUVEAU : recherche par e-mail (sans tenir compte des majuscules)
+    Optional<Utilisateur> findByEmailIgnoreCase(String email);
+
     boolean existsByMatricule(String matricule);
 
     boolean existsByEmail(String email);

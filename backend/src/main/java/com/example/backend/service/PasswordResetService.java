@@ -90,6 +90,7 @@ public class PasswordResetService {
             return java.util.HexFormat.of().formatHex(hash);
 
         } catch (Exception e) {
+
             throw new IllegalStateException(
                     "Erreur lors du hachage du token.",
                     e
@@ -97,19 +98,28 @@ public class PasswordResetService {
         }
     }
 
-    // 4. ENVOYER LE MOT DE PASSE TEMPORAIRE ET LE LIEN
-    // APPELE LORSQUE L'ADMINISTRATEUR ACCEPTE LA DEMANDE
+    // 4. VERIFIER SI UN EMAIL A DEJA ETE ENVOYE RECEMMENT
+
+    public boolean envoiRecent(String matricule) {
+
+        return tokenRepository.existsByMatriculeAndDateCreationAfter(
+                matricule.trim(),
+                LocalDateTime.now().minusMinutes(2)
+        );
+    }
+
+    // 5. ENVOYER LE LIEN DE CREATION DU COMPTE
 
     @Transactional
-    public void envoyerNouveauMotDePasse(String matricule) {
+    public void envoyerLienCreationCompte(
+            Utilisateur utilisateur,
+            String motDePasseTemporaire) {
 
-        Utilisateur utilisateur = utilisateurRepository
-                .findByMatricule(matricule.trim())
-                .orElseThrow(() ->
-                        new IllegalStateException(
-                                "Utilisateur introuvable."
-                        )
-                );
+        if (utilisateur == null) {
+            throw new IllegalArgumentException(
+                    "L'utilisateur est obligatoire."
+            );
+        }
 
         if (utilisateur.getEmail() == null
                 || utilisateur.getEmail().isBlank()) {
@@ -119,21 +129,23 @@ public class PasswordResetService {
             );
         }
 
-        // Générer le mot de passe temporaire
+        if (motDePasseTemporaire == null
+                || motDePasseTemporaire.isBlank()) {
 
-        String motDePasseTemporaire =
-                genererMotDePasseTemporaire();
+            throw new IllegalArgumentException(
+                    "Le mot de passe temporaire est obligatoire."
+            );
+        }
 
-        // Générer le token
+        String matricule = utilisateur.getMatricule().trim();
 
+        // Générer un token unique
         String token = genererToken();
 
         // Supprimer les anciens tokens
-
         tokenRepository.deleteAllByMatricule(matricule);
 
-        // Créer le nouveau token
-
+        // Créer le token
         PasswordResetToken resetToken =
                 new PasswordResetToken();
 
@@ -148,8 +160,76 @@ public class PasswordResetService {
 
         tokenRepository.save(resetToken);
 
-        // Enregistrer le mot de passe temporaire avec BCrypt
+        // Construire le lien frontend
+        String lien = frontendUrl.replaceAll("/+$", "")
+                + "/changer-mot-de-passe?token="
+                + token;
 
+        // Envoyer le mail de création du compte
+        emailService.envoyerEmailCreationCompte(
+                utilisateur.getEmail(),
+                utilisateur.getNomComplet(),
+                matricule,
+                motDePasseTemporaire,
+                lien
+        );
+    }
+
+    // 6. ENVOYER UN NOUVEAU MOT DE PASSE APRES ACCEPTATION
+
+    @Transactional
+    public void envoyerNouveauMotDePasse(String matricule) {
+
+        if (matricule == null || matricule.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Le matricule est obligatoire."
+            );
+        }
+
+        String matriculeValide = matricule.trim();
+
+        Utilisateur utilisateur = utilisateurRepository
+                .findByMatricule(matriculeValide)
+                .orElseThrow(() ->
+                        new IllegalStateException(
+                                "Utilisateur introuvable."
+                        )
+                );
+
+        if (utilisateur.getEmail() == null
+                || utilisateur.getEmail().isBlank()) {
+
+            throw new IllegalStateException(
+                    "L'utilisateur ne possède pas d'adresse email."
+            );
+        }
+
+        // Générer un nouveau mot de passe temporaire
+        String motDePasseTemporaire =
+                genererMotDePasseTemporaire();
+
+        // Générer un nouveau token
+        String token = genererToken();
+
+        // Supprimer les anciens tokens
+        tokenRepository.deleteAllByMatricule(matriculeValide);
+
+        // Créer le nouveau token
+        PasswordResetToken resetToken =
+                new PasswordResetToken();
+
+        resetToken.setMatricule(matriculeValide);
+        resetToken.setTokenHash(hasherToken(token));
+
+        resetToken.setDateExpiration(
+                LocalDateTime.now().plusMinutes(15)
+        );
+
+        resetToken.setUtilise(false);
+
+        tokenRepository.save(resetToken);
+
+        // Enregistrer le mot de passe temporaire
         utilisateur.setMotDePasse(
                 passwordEncoder.encode(motDePasseTemporaire)
         );
@@ -157,23 +237,21 @@ public class PasswordResetService {
         utilisateurRepository.save(utilisateur);
 
         // Construire le lien frontend
-
-        String lien = frontendUrl
+        String lien = frontendUrl.replaceAll("/+$", "")
                 + "/changer-mot-de-passe?token="
                 + token;
 
-        // Envoyer l'email à l'utilisateur
-
+        // Envoyer le mail de réinitialisation
         emailService.envoyerEmailReinitialisation(
                 utilisateur.getEmail(),
                 utilisateur.getNomComplet(),
-                utilisateur.getMatricule(),
+                matriculeValide,
                 motDePasseTemporaire,
                 lien
         );
     }
 
-    // 5. MODIFIER LE MOT DE PASSE
+    // 7. MODIFIER LE MOT DE PASSE
 
     @Transactional
     public void changerMotDePasse(
@@ -198,7 +276,6 @@ public class PasswordResetService {
         }
 
         // Vérifier la qualité du nouveau mot de passe
-
         if (nouveauMotDePasse.length() < 8
                 || !nouveauMotDePasse.matches(".*[A-Z].*")
                 || !nouveauMotDePasse.matches(".*[a-z].*")
@@ -212,7 +289,6 @@ public class PasswordResetService {
         }
 
         // Rechercher le token
-
         String tokenHash = hasherToken(token);
 
         PasswordResetToken resetToken = tokenRepository
@@ -223,8 +299,7 @@ public class PasswordResetService {
                         )
                 );
 
-        // Vérifier si le lien a déjà été utilisé
-
+        // Vérifier si le token est déjà utilisé
         if (resetToken.isUtilise()) {
             throw new IllegalStateException(
                     "Ce lien a déjà été utilisé."
@@ -232,9 +307,9 @@ public class PasswordResetService {
         }
 
         // Vérifier l'expiration
-
-        if (resetToken.getDateExpiration()
-                .isBefore(LocalDateTime.now())) {
+        if (resetToken.getDateExpiration() == null
+                || !resetToken.getDateExpiration()
+                .isAfter(LocalDateTime.now())) {
 
             throw new IllegalStateException(
                     "Ce lien a expiré. Veuillez demander une nouvelle réinitialisation."
@@ -242,7 +317,6 @@ public class PasswordResetService {
         }
 
         // Rechercher l'utilisateur
-
         Utilisateur utilisateur = utilisateurRepository
                 .findByMatricule(resetToken.getMatricule())
                 .orElseThrow(() ->
@@ -252,7 +326,6 @@ public class PasswordResetService {
                 );
 
         // Vérifier l'ancien mot de passe temporaire
-
         if (!passwordEncoder.matches(
                 ancienMotDePasse,
                 utilisateur.getMotDePasse())) {
@@ -263,7 +336,6 @@ public class PasswordResetService {
         }
 
         // Empêcher de conserver le même mot de passe
-
         if (passwordEncoder.matches(
                 nouveauMotDePasse,
                 utilisateur.getMotDePasse())) {
@@ -274,7 +346,6 @@ public class PasswordResetService {
         }
 
         // Enregistrer le nouveau mot de passe
-
         utilisateur.setMotDePasse(
                 passwordEncoder.encode(nouveauMotDePasse)
         );
@@ -282,7 +353,6 @@ public class PasswordResetService {
         utilisateurRepository.save(utilisateur);
 
         // Invalider le token
-
         resetToken.setUtilise(true);
 
         tokenRepository.save(resetToken);

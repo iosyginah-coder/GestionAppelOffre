@@ -702,7 +702,7 @@ export default function Home() {
                     ) : (
                       <>
                         <Send size={18} />
-                        Envoyer le lien
+                        ENVOYER
                       </>
                     )}
                   </button>

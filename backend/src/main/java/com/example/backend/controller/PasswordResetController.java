@@ -53,14 +53,52 @@ public class PasswordResetController {
     public ResponseEntity<Map<String, Object>> creerDemande(
             @RequestBody(required = false) Map<String, String> body) {
 
-        if (body == null || body.get("matricule") == null) {
+        if (body == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Le matricule est obligatoire."
+                    "Les données sont obligatoires."
             );
         }
 
-        String matricule = body.get("matricule").trim();
+        // Le frontend envoie : { typeRecherche: "MATRICULE" | "EMAIL", identifiant: "..." }
+        // (l'ancien format { matricule: "..." } reste accepté)
+
+        String type = body.getOrDefault("typeRecherche", "MATRICULE")
+                .trim()
+                .toUpperCase(Locale.ROOT);
+
+        String identifiant = body.get("identifiant");
+
+        if ((identifiant == null || identifiant.isBlank())
+                && body.get("matricule") != null) {
+            identifiant = body.get("matricule");
+            type = "MATRICULE";
+        }
+
+        if (identifiant == null || identifiant.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "EMAIL".equals(type)
+                            ? "L'adresse e-mail est obligatoire."
+                            : "Le matricule est obligatoire."
+            );
+        }
+
+        identifiant = identifiant.trim();
+
+        // =====================================================
+        // CAS EMAIL : ENVOI AUTOMATIQUE, SANS VALIDATION ADMIN
+        // =====================================================
+
+        if ("EMAIL".equals(type)) {
+            return reinitialiserParEmail(identifiant);
+        }
+
+        // =====================================================
+        // CAS MATRICULE : DEMANDE VALIDEE PAR L'ADMINISTRATEUR
+        // =====================================================
+
+        String matricule = identifiant;
 
         if (!matricule.matches("\\d{7}")) {
             throw new ResponseStatusException(
@@ -157,6 +195,62 @@ public class PasswordResetController {
                         "statut", StatutDemande.EN_ATTENTE.name(),
                         "message",
                         "Votre demande a été enregistrée. L'administrateur a été notifié."
+                )
+        );
+    }
+
+    // ENVOI AUTOMATIQUE DU MESSAGE A L'ADRESSE E-MAIL SAISIE
+
+    private ResponseEntity<Map<String, Object>> reinitialiserParEmail(
+            String email) {
+
+        if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Veuillez saisir une adresse e-mail valide."
+            );
+        }
+
+        // Message identique que le compte existe ou non
+        // (évite de révéler quelles adresses sont enregistrées)
+
+        final String messageGenerique =
+                "Si cette adresse correspond à un compte, un e-mail "
+                        + "contenant votre mot de passe temporaire et un lien "
+                        + "de modification vient d'être envoyé. "
+                        + "Vérifiez aussi vos courriers indésirables.";
+
+        var utilisateur = utilisateurRepository
+                .findByEmailIgnoreCase(email.toLowerCase(Locale.ROOT));
+
+        if (utilisateur.isPresent()) {
+
+            String matricule = utilisateur.get().getMatricule();
+
+            try {
+                if (!passwordResetService.envoiRecent(matricule)) {
+                    passwordResetService.envoyerNouveauMotDePasse(matricule);
+                }
+
+            } catch (Exception exception) {
+
+                log.error(
+                        "Échec de l'envoi automatique de l'e-mail. Matricule : {}",
+                        matricule,
+                        exception
+                );
+
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "L'e-mail n'a pas pu être envoyé. Réessayez plus tard ou contactez l'administrateur."
+                );
+            }
+        }
+
+        return ResponseEntity.ok(
+                Map.of(
+                        "success", true,
+                        "message", messageGenerique
                 )
         );
     }

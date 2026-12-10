@@ -1,3 +1,4 @@
+
 package com.example.backend.entity;
 
 import jakarta.persistence.*;
@@ -5,6 +6,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Entity
 @Table(name = "contrat")
@@ -18,7 +20,7 @@ public class Contrat {
     @Column(name = "numero", nullable = false, unique = true, length = 30)
     private String numero;
 
-    // FOURNISSEUR ou PRESTATAIRE (copie du type de l'offre)
+    // FOURNISSEUR ou PRESTATAIRE
     @Column(name = "type_contrat", nullable = false, length = 20)
     private String typeContrat;
 
@@ -28,15 +30,26 @@ public class Contrat {
     @Column(name = "montant", nullable = false, precision = 18, scale = 2)
     private BigDecimal montant;
 
-    // Délai d'exécution : une valeur + une unité au choix (JOUR, MOIS ou ANNEE)
-    @Column(name = "delai_valeur", nullable = false)
+    // DETERMINEE ou INDETERMINEE
+    @Column(name = "type_duree", length = 20)
+    private String typeDuree;
+
+    // Obligatoire pour une durée déterminée.
+    // NULL pour une durée indéterminée.
+    @Column(name = "delai_valeur")
     private Integer delaiValeur;
 
-    @Column(name = "delai_unite", nullable = false, length = 10)
-    private String delaiUnite = "JOUR";
+    // JOUR, MOIS ou ANNEE
+    // NULL pour une durée indéterminée.
+    @Column(name = "delai_unite", length = 10)
+    private String delaiUnite;
 
     @Column(name = "date_debut")
     private LocalDate dateDebut;
+
+    // NULL pour une durée indéterminée.
+    @Column(name = "date_fin")
+    private LocalDate dateFin;
 
     @Column(name = "date_signature")
     private LocalDate dateSignature;
@@ -62,54 +75,276 @@ public class Contrat {
     @JoinColumn(name = "id_utilisateur")
     private Utilisateur utilisateur;
 
+    // =====================================================
+    // AVANT INSERTION
+    // =====================================================
+
     @PrePersist
-    void avantInsertion() {
-        if (dateCreation == null) dateCreation = LocalDateTime.now();
-        if (statut == null) statut = "BROUILLON";
+    protected void avantInsertion() {
+        if (dateCreation == null) {
+            dateCreation = LocalDateTime.now();
+        }
+
+        if (statut == null || statut.isBlank()) {
+            statut = "BROUILLON";
+        }
+
+        normaliserDuree();
     }
 
-    public Long getIdContrat() { return idContrat; }
-    public void setIdContrat(Long v) { this.idContrat = v; }
+    // =====================================================
+    // AVANT MODIFICATION
+    // =====================================================
 
-    public String getNumero() { return numero; }
-    public void setNumero(String v) { this.numero = v; }
+    @PreUpdate
+    protected void avantModification() {
+        normaliserDuree();
+    }
 
-    public String getTypeContrat() { return typeContrat; }
-    public void setTypeContrat(String v) { this.typeContrat = v; }
+    // =====================================================
+    // NORMALISATION DE LA DUREE
+    // =====================================================
 
-    public String getObjet() { return objet; }
-    public void setObjet(String v) { this.objet = v; }
+    private void normaliserDuree() {
 
-    public BigDecimal getMontant() { return montant; }
-    public void setMontant(BigDecimal v) { this.montant = v; }
+        if (typeContrat == null) {
+            throw new IllegalStateException(
+                    "Le type de contrat est obligatoire."
+            );
+        }
 
-    public Integer getDelaiValeur() { return delaiValeur; }
-    public void setDelaiValeur(Integer v) { this.delaiValeur = v; }
+        String type = typeContrat.trim().toUpperCase(Locale.ROOT);
 
-    public String getDelaiUnite() { return delaiUnite; }
-    public void setDelaiUnite(String v) { this.delaiUnite = v; }
+        if ("PRESTATAIRE".equals(type)) {
 
-    public LocalDate getDateDebut() { return dateDebut; }
-    public void setDateDebut(LocalDate v) { this.dateDebut = v; }
+            // Ne pas remplacer automatiquement une durée absente
+            // par DETERMINEE : la valeur doit être explicite.
+            if (typeDuree == null || typeDuree.isBlank()) {
+                throw new IllegalStateException(
+                        "Veuillez sélectionner le type de durée du contrat prestataire."
+                );
+            }
 
-    public LocalDate getDateSignature() { return dateSignature; }
-    public void setDateSignature(LocalDate v) { this.dateSignature = v; }
+            typeDuree = typeDuree.trim()
+                    .toUpperCase(Locale.ROOT)
+                    .replace("É", "E")
+                    .replace("È", "E");
 
-    public String getLieuExecution() { return lieuExecution; }
-    public void setLieuExecution(String v) { this.lieuExecution = v; }
+            if ("INDETERMINEE".equals(typeDuree)) {
 
-    public String getClauses() { return clauses; }
-    public void setClauses(String v) { this.clauses = v; }
+                // Durée indéterminée : les champs de délai
+                // et la date de fin doivent rester NULL.
+                delaiValeur = null;
+                delaiUnite = null;
+                dateFin = null;
 
-    public String getStatut() { return statut; }
-    public void setStatut(String v) { this.statut = v; }
+            } else if ("DETERMINEE".equals(typeDuree)) {
 
-    public LocalDateTime getDateCreation() { return dateCreation; }
-    public void setDateCreation(LocalDateTime v) { this.dateCreation = v; }
+                if (delaiValeur == null || delaiValeur <= 0) {
+                    throw new IllegalStateException(
+                            "Le délai doit être supérieur à 0 pour une durée déterminée."
+                    );
+                }
 
-    public Offre getOffre() { return offre; }
-    public void setOffre(Offre v) { this.offre = v; }
+                if (delaiUnite == null || delaiUnite.isBlank()) {
+                    throw new IllegalStateException(
+                            "L'unité du délai est obligatoire pour une durée déterminée."
+                    );
+                }
 
-    public Utilisateur getUtilisateur() { return utilisateur; }
-    public void setUtilisateur(Utilisateur v) { this.utilisateur = v; }
+                delaiUnite = delaiUnite.trim()
+                        .toUpperCase(Locale.ROOT);
+
+                if (!delaiUnite.equals("JOUR")
+                        && !delaiUnite.equals("MOIS")
+                        && !delaiUnite.equals("ANNEE")) {
+
+                    throw new IllegalStateException(
+                            "L'unité doit être JOUR, MOIS ou ANNEE."
+                    );
+                }
+
+            } else {
+                throw new IllegalStateException(
+                        "Type de durée invalide. Choisissez DETERMINEE ou INDETERMINEE."
+                );
+            }
+
+        } else if ("FOURNISSEUR".equals(type)) {
+
+            // Le fournisseur doit toujours avoir un délai.
+            typeDuree = null;
+
+            if (delaiValeur == null || delaiValeur <= 0) {
+                throw new IllegalStateException(
+                        "Le délai du fournisseur doit être supérieur à 0."
+                );
+            }
+
+            if (delaiUnite == null || delaiUnite.isBlank()) {
+                throw new IllegalStateException(
+                        "L'unité du délai du fournisseur est obligatoire."
+                );
+            }
+
+            delaiUnite = delaiUnite.trim()
+                    .toUpperCase(Locale.ROOT);
+
+            if (!delaiUnite.equals("JOUR")
+                    && !delaiUnite.equals("MOIS")
+                    && !delaiUnite.equals("ANNEE")) {
+
+                throw new IllegalStateException(
+                        "L'unité doit être JOUR, MOIS ou ANNEE."
+                );
+            }
+
+            dateFin = null;
+
+        } else {
+            throw new IllegalStateException(
+                    "Type de contrat invalide."
+            );
+        }
+    }
+
+    // =====================================================
+    // GETTERS ET SETTERS
+    // =====================================================
+
+    public Long getIdContrat() {
+        return idContrat;
+    }
+
+    public void setIdContrat(Long idContrat) {
+        this.idContrat = idContrat;
+    }
+
+    public String getNumero() {
+        return numero;
+    }
+
+    public void setNumero(String numero) {
+        this.numero = numero;
+    }
+
+    public String getTypeContrat() {
+        return typeContrat;
+    }
+
+    public void setTypeContrat(String typeContrat) {
+        this.typeContrat = typeContrat;
+    }
+
+    public String getObjet() {
+        return objet;
+    }
+
+    public void setObjet(String objet) {
+        this.objet = objet;
+    }
+
+    public BigDecimal getMontant() {
+        return montant;
+    }
+
+    public void setMontant(BigDecimal montant) {
+        this.montant = montant;
+    }
+
+    public String getTypeDuree() {
+        return typeDuree;
+    }
+
+    public void setTypeDuree(String typeDuree) {
+        this.typeDuree = typeDuree;
+    }
+
+    public Integer getDelaiValeur() {
+        return delaiValeur;
+    }
+
+    public void setDelaiValeur(Integer delaiValeur) {
+        this.delaiValeur = delaiValeur;
+    }
+
+    public String getDelaiUnite() {
+        return delaiUnite;
+    }
+
+    public void setDelaiUnite(String delaiUnite) {
+        this.delaiUnite = delaiUnite;
+    }
+
+    public LocalDate getDateDebut() {
+        return dateDebut;
+    }
+
+    public void setDateDebut(LocalDate dateDebut) {
+        this.dateDebut = dateDebut;
+    }
+
+    public LocalDate getDateFin() {
+        return dateFin;
+    }
+
+    public void setDateFin(LocalDate dateFin) {
+        this.dateFin = dateFin;
+    }
+
+    public LocalDate getDateSignature() {
+        return dateSignature;
+    }
+
+    public void setDateSignature(LocalDate dateSignature) {
+        this.dateSignature = dateSignature;
+    }
+
+    public String getLieuExecution() {
+        return lieuExecution;
+    }
+
+    public void setLieuExecution(String lieuExecution) {
+        this.lieuExecution = lieuExecution;
+    }
+
+    public String getClauses() {
+        return clauses;
+    }
+
+    public void setClauses(String clauses) {
+        this.clauses = clauses;
+    }
+
+    public String getStatut() {
+        return statut;
+    }
+
+    public void setStatut(String statut) {
+        this.statut = statut;
+    }
+
+    public LocalDateTime getDateCreation() {
+        return dateCreation;
+    }
+
+    public void setDateCreation(LocalDateTime dateCreation) {
+        this.dateCreation = dateCreation;
+    }
+
+    public Offre getOffre() {
+        return offre;
+    }
+
+    public void setOffre(Offre offre) {
+        this.offre = offre;
+    }
+
+    public Utilisateur getUtilisateur() {
+        return utilisateur;
+    }
+
+    public void setUtilisateur(Utilisateur utilisateur) {
+        this.utilisateur = utilisateur;
+    }
 }

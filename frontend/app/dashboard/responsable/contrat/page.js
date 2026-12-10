@@ -3,25 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LayoutDashboard, FileText, ChartNoAxesCombined, Megaphone, ClipboardList, Inbox, FileSignature,
-  Activity, Bell, Settings, Menu, X, LogOut, Sun, Moon, ShieldCheck, CheckCircle2, AlertTriangle,
-  AlertCircle, RefreshCw, Filter, Building2, UserRound, Plus, Pencil, Eye, Printer, PenLine,
-  Trash2, Trophy, Mail, Phone, MapPin,
+  LayoutDashboard, FileText, ChartNoAxesCombined, Megaphone,
+  ClipboardList, Inbox, FileSignature, Activity, Bell, Settings,
+  Menu, X, LogOut, Sun, Moon, ShieldCheck, CheckCircle2,
+  AlertTriangle, AlertCircle, RefreshCw, Filter, Building2,
+  UserRound, Plus, Pencil, Eye, Printer, PenLine, Trash2,
+  Trophy, Mail, Phone, MapPin,
 } from "lucide-react";
 
 import "../../../css/admin.css";
 import "../../../css/responsable.css";
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/$/, "");
-const THEME_KEY = "spat-responsable-theme";
-const PAGE_ACTIVE = "contrat";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
+).replace(/\/$/, "");
 
-/* Endpoints du ContratController (backend) :
-   - GET    /api/contrats/responsable        -> soumissionnaires publiés (fournisseurs / prestataires)
-   - POST   /api/contrats/offre/{idOffre}    -> établir un contrat
-   - PUT    /api/contrats/{id}               -> modifier (brouillon)
-   - POST   /api/contrats/{id}/signer        -> signer
-   - DELETE /api/contrats/{id}               -> supprimer (brouillon) */
+const THEME_KEY = "spat-responsable-theme";
 const CONTRATS_URL = "/api/contrats";
 const LISTE_URL = `${CONTRATS_URL}/responsable`;
 
@@ -54,7 +51,14 @@ const TYPES = {
 };
 
 const FORM_VIDE = {
-  objet: "", montant: "", delaiValeur: "", delaiUnite: "JOUR", dateDebut: "", lieuExecution: "", clauses: "",
+  objet: "",
+  montant: "",
+  typeDuree: "DETERMINEE",
+  delaiValeur: "",
+  delaiUnite: "JOUR",
+  dateDebut: "",
+  lieuExecution: "",
+  clauses: "",
 };
 
 /* =========================================================
@@ -75,7 +79,9 @@ async function apiFetch(endpoint, options = {}) {
       },
     });
   } catch {
-    throw new Error("Impossible de contacter le backend. Vérifiez que Spring Boot fonctionne sur le port 8080.");
+    throw new Error(
+      "Impossible de contacter le backend. Vérifiez que Spring Boot fonctionne sur le port 8080."
+    );
   }
 
   const raw = response.status === 204 ? "" : await response.text();
@@ -91,9 +97,18 @@ async function apiFetch(endpoint, options = {}) {
 
   if (!response.ok) {
     let message;
-    if (response.status === 401) message = "Votre session a expiré. Veuillez vous reconnecter.";
-    else if (response.status === 403) message = "Accès refusé. Seul le Responsable des marchés peut effectuer cette action.";
-    else message = data?.message || data?.detail || data?.error || `Erreur serveur (${response.status}).`;
+
+    if (response.status === 401) {
+      message = "Votre session a expiré. Veuillez vous reconnecter.";
+    } else if (response.status === 403) {
+      message = "Accès refusé. Seul le Responsable des marchés peut effectuer cette action.";
+    } else {
+      message =
+        data?.message ||
+        data?.detail ||
+        data?.error ||
+        `Erreur serveur (${response.status}).`;
+    }
 
     const erreur = new Error(message);
     erreur.status = response.status;
@@ -120,35 +135,64 @@ function nombreOuNull(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-// Les dates du contrat arrivent au format "AAAA-MM-JJ" : pas de décalage de fuseau
 function versDateLocale(value) {
   if (!value) return null;
 
-  if (Array.isArray(value)) return new Date(value[0], (value[1] || 1) - 1, value[2] || 1);
+  if (Array.isArray(value)) {
+    return new Date(value[0], (value[1] || 1) - 1, value[2] || 1);
+  }
 
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
-  const date = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(value);
+  const date = m
+    ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    : new Date(value);
 
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function formatDate(value) {
   const date = versDateLocale(value);
-  return date ? date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
+
+  return date
+    ? date.toLocaleDateString("fr-FR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      })
+    : "—";
 }
 
 function formatDateLongue(value) {
   const date = versDateLocale(value);
-  return date ? date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "…………………";
+
+  return date
+    ? date.toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "…………………";
 }
 
 function formatNote(value) {
   const n = nombreOuNull(value);
-  return n === null ? "—" : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  return n === null
+    ? "—"
+    : n.toLocaleString("fr-FR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
 }
 
-// Ex. : "15 jours", "6 mois", "1 an", "2 ans"
 function formatDelai(d) {
+  const type = String(d?.type || d?.typeContrat || "").toUpperCase();
+  const typeDuree = String(d?.typeDuree || "").toUpperCase();
+
+  if (type === "PRESTATAIRE" && typeDuree === "INDETERMINEE") {
+    return "Durée indéterminée";
+  }
+
   const v = Number(d?.delaiValeur) || 0;
   if (v <= 0) return "—";
 
@@ -156,20 +200,30 @@ function formatDelai(d) {
 
   if (unite === "MOIS") return `${v} mois`;
   if (unite === "ANNEE") return `${v} ${v > 1 ? "ans" : "an"}`;
+
   return `${v} ${v > 1 ? "jours" : "jour"}`;
 }
 
 function formatMontant(value) {
   const n = nombreOuNull(value);
   if (n === null) return "—";
-  return `${n.toLocaleString("fr-FR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} Ar`;
+
+  return `${n.toLocaleString("fr-FR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })} Ar`;
 }
 
 function echapper(texte) {
-  return String(texte ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(texte ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
-const initiale = (nom) => String(nom || "?").trim().charAt(0).toUpperCase() || "?";
+const initiale = (nom) =>
+  String(nom || "?").trim().charAt(0).toUpperCase() || "?";
 
 function StatusBadge({ tone = "neutral", label }) {
   return <span className={`spat-badge spat-badge-${tone}`}>{label}</span>;
@@ -219,7 +273,7 @@ function normaliserGroupes(data) {
 }
 
 /* =========================================================
-   CONTENU DU CONTRAT (un modèle par famille)
+   DOCUMENT DU CONTRAT
 ========================================================= */
 
 function descriptionPartie(ligne, type) {
@@ -238,49 +292,130 @@ function descriptionPartie(ligne, type) {
 
 function construireContrat({ type, ligne, contrat, groupe, responsable }) {
   const fournisseur = type === "FOURNISSEUR";
+  const prestataireIndetermine =
+    !fournisseur &&
+    String(contrat.typeDuree || "").toUpperCase() === "INDETERMINEE";
+
   const nomPartie = fournisseur ? "le Fournisseur" : "le Prestataire";
   const montant = formatMontant(contrat.montant);
-  const delai = formatDelai(contrat);
-  const lieu = contrat.lieuExecution || groupe.lieu || "le lieu indiqué par la SPAT";
+  const delai = formatDelai({ ...contrat, type });
+
+  const lieu =
+    contrat.lieuExecution ||
+    groupe.lieu ||
+    "le lieu indiqué par la SPAT";
+
   const debut = contrat.dateDebut
     ? `à compter du ${formatDateLongue(contrat.dateDebut)}`
     : "à compter de la notification du présent contrat";
 
+  let descriptionDelai;
+
+  if (fournisseur) {
+    descriptionDelai = `dans un délai de ${delai}, ${debut}`;
+  } else if (prestataireIndetermine) {
+    descriptionDelai = `pour une durée indéterminée, ${debut}, sans date de fin fixée`;
+  } else {
+    descriptionDelai = `pour une durée de ${delai}, ${debut}${
+      contrat.dateFin ? ` et jusqu'au ${formatDateLongue(contrat.dateFin)}` : ""
+    }`;
+  }
+
   const articles = fournisseur
     ? [
-        { titre: "Objet du contrat", texte: `Le présent contrat a pour objet la fourniture suivante : ${contrat.objet}. Il est conclu à la suite de l'appel d'offres ${groupe.reference} dont l'offre du Fournisseur a été retenue.` },
-        { titre: "Documents contractuels", texte: `Font partie du contrat : le dossier d'appel d'offres ${groupe.reference}, l'offre technique et financière du Fournisseur (accusé de réception ${ligne.accuse || "—"}) et le présent contrat. En cas de contradiction, le présent contrat prévaut.` },
-        { titre: "Prix et modalités de paiement", texte: `Le montant du marché est fixé à ${montant}. Le paiement intervient après livraison complète et réception des fournitures par la SPAT, sur présentation d'une facture conforme.` },
-        { titre: "Délai et lieu de livraison", texte: `Le Fournisseur s'engage à livrer les fournitures dans un délai de ${delai}, ${debut}, à l'adresse suivante : ${lieu}.` },
-        { titre: "Conformité et garantie", texte: "Les fournitures doivent être neuves, conformes aux spécifications de l'offre retenue et exemptes de vice. La SPAT peut refuser toute fourniture non conforme ; le Fournisseur la remplace à ses frais dans les meilleurs délais." },
-        { titre: "Pénalités de retard", texte: "En cas de retard de livraison imputable au Fournisseur, une pénalité d'un millième (1/1000) du montant du marché est appliquée par jour de retard, dans la limite de 10 % de ce montant." },
-        { titre: "Résiliation", texte: "La SPAT peut résilier le contrat, après mise en demeure restée sans effet pendant quinze (15) jours, en cas de manquement grave du Fournisseur à ses obligations." },
-        { titre: "Litiges", texte: "Les parties recherchent un règlement amiable. À défaut, les tribunaux compétents de Toamasina sont seuls compétents." },
+        {
+          titre: "Objet du contrat",
+          texte: `Le présent contrat a pour objet la fourniture suivante : ${contrat.objet}. Il est conclu à la suite de l'appel d'offres ${groupe.reference} dont l'offre du Fournisseur a été retenue.`,
+        },
+        {
+          titre: "Documents contractuels",
+          texte: `Font partie du contrat : le dossier d'appel d'offres ${groupe.reference}, l'offre technique et financière du Fournisseur (accusé de réception ${ligne.accuse || "—"}) et le présent contrat. En cas de contradiction, le présent contrat prévaut.`,
+        },
+        {
+          titre: "Prix et modalités de paiement",
+          texte: `Le montant du marché est fixé à ${montant}. Le paiement intervient après livraison complète et réception des fournitures par la SPAT, sur présentation d'une facture conforme.`,
+        },
+        {
+          titre: "Délai et lieu de livraison",
+          texte: `Le Fournisseur s'engage à livrer les fournitures dans un délai de ${delai}, ${debut}, à l'adresse suivante : ${lieu}.`,
+        },
+        {
+          titre: "Conformité et garantie",
+          texte: "Les fournitures doivent être neuves, conformes aux spécifications de l'offre retenue et exemptes de vice. La SPAT peut refuser toute fourniture non conforme ; le Fournisseur la remplace à ses frais dans les meilleurs délais.",
+        },
+        {
+          titre: "Pénalités de retard",
+          texte: "En cas de retard de livraison imputable au Fournisseur, une pénalité d'un millième (1/1000) du montant du marché est appliquée par jour de retard, dans la limite de 10 % de ce montant.",
+        },
+        {
+          titre: "Résiliation",
+          texte: "La SPAT peut résilier le contrat, après mise en demeure restée sans effet pendant quinze (15) jours, en cas de manquement grave du Fournisseur à ses obligations.",
+        },
+        {
+          titre: "Litiges",
+          texte: "Les parties recherchent un règlement amiable. À défaut, les tribunaux compétents de Toamasina sont seuls compétents.",
+        },
       ]
     : [
-        { titre: "Objet du contrat", texte: `Le présent contrat a pour objet la prestation de services suivante : ${contrat.objet}. Il est conclu à la suite de l'appel d'offres ${groupe.reference} dont l'offre du Prestataire a été retenue.` },
-        { titre: "Documents contractuels", texte: `Font partie du contrat : le dossier d'appel d'offres ${groupe.reference}, l'offre du Prestataire (accusé de réception ${ligne.accuse || "—"}) et le présent contrat. En cas de contradiction, le présent contrat prévaut.` },
-        { titre: "Rémunération et modalités de paiement", texte: `La rémunération du Prestataire est fixée à ${montant}. Elle est versée après exécution de la prestation et constat du service fait par la SPAT, sur présentation d'une facture ou d'une note d'honoraires.` },
-        { titre: "Délai et lieu d'exécution", texte: `Le Prestataire exécute la prestation dans un délai de ${delai}, ${debut}, à l'adresse suivante : ${lieu}.` },
-        { titre: "Obligations du Prestataire", texte: "Le Prestataire exécute personnellement la mission avec diligence et professionnalisme, rend compte de son avancement à la SPAT et respecte la confidentialité des informations dont il a connaissance. Il ne peut sous-traiter la prestation sans l'accord écrit de la SPAT." },
-        { titre: "Indépendance", texte: "Le Prestataire exerce sa mission en toute indépendance : le présent contrat ne crée aucun lien de subordination ni contrat de travail avec la SPAT." },
-        { titre: "Pénalités de retard", texte: "En cas de retard d'exécution imputable au Prestataire, une pénalité d'un millième (1/1000) du montant du contrat est appliquée par jour de retard, dans la limite de 10 % de ce montant." },
-        { titre: "Résiliation", texte: "La SPAT peut résilier le contrat, après mise en demeure restée sans effet pendant quinze (15) jours, en cas de manquement grave du Prestataire à ses obligations." },
-        { titre: "Litiges", texte: "Les parties recherchent un règlement amiable. À défaut, les tribunaux compétents de Toamasina sont seuls compétents." },
+        {
+          titre: "Objet du contrat",
+          texte: `Le présent contrat a pour objet la prestation de services suivante : ${contrat.objet}. Il est conclu à la suite de l'appel d'offres ${groupe.reference} dont l'offre du Prestataire a été retenue.`,
+        },
+        {
+          titre: "Documents contractuels",
+          texte: `Font partie du contrat : le dossier d'appel d'offres ${groupe.reference}, l'offre du Prestataire (accusé de réception ${ligne.accuse || "—"}) et le présent contrat. En cas de contradiction, le présent contrat prévaut.`,
+        },
+        {
+          titre: "Rémunération et modalités de paiement",
+          texte: `La rémunération du Prestataire est fixée à ${montant}. Elle est versée après exécution de la prestation et constat du service fait par la SPAT, sur présentation d'une facture ou d'une note d'honoraires.`,
+        },
+        {
+          titre: "Durée et lieu d'exécution",
+          texte: `Le Prestataire exécute la prestation ${descriptionDelai}, à l'adresse suivante : ${lieu}.`,
+        },
+        {
+          titre: "Obligations du Prestataire",
+          texte: "Le Prestataire exécute personnellement la mission avec diligence et professionnalisme, rend compte de son avancement à la SPAT et respecte la confidentialité des informations dont il a connaissance. Il ne peut sous-traiter la prestation sans l'accord écrit de la SPAT.",
+        },
+        {
+          titre: "Indépendance",
+          texte: "Le Prestataire exerce sa mission en toute indépendance : le présent contrat ne crée aucun lien de subordination ni contrat de travail avec la SPAT.",
+        },
+        {
+          titre: "Pénalités de retard",
+          texte: "En cas de retard d'exécution imputable au Prestataire, une pénalité d'un millième (1/1000) du montant du contrat est appliquée par jour de retard, dans la limite de 10 % de ce montant.",
+        },
+        {
+          titre: "Résiliation",
+          texte: "La SPAT peut résilier le contrat, après mise en demeure restée sans effet pendant quinze (15) jours, en cas de manquement grave du Prestataire à ses obligations.",
+        },
+        {
+          titre: "Litiges",
+          texte: "Les parties recherchent un règlement amiable. À défaut, les tribunaux compétents de Toamasina sont seuls compétents.",
+        },
       ];
 
-  if (contrat.clauses) articles.push({ titre: "Clauses particulières", texte: contrat.clauses });
+  if (contrat.clauses) {
+    articles.push({
+      titre: "Clauses particulières",
+      texte: contrat.clauses,
+    });
+  }
 
   return {
     titre: fournisseur ? "CONTRAT DE FOURNITURE" : "CONTRAT DE PRESTATION DE SERVICES",
     numero: contrat.numero,
-    partieSpat: `La Société du Port à gestion Autonome de Toamasina (SPAT), représentée par ${responsable || "le Responsable des marchés"}, Responsable des marchés, ci-après dénommée « la SPAT »,`,
+    partieSpat: `La Société du Port à gestion Autonome de Toamasina (SPAT), représentée par ${
+      responsable || "le Responsable des marchés"
+    }, Responsable des marchés, ci-après dénommée « la SPAT »,`,
     partieAutre: `${descriptionPartie(ligne, type)}, ci-après dénommé « ${nomPartie} ».`,
     articles,
     signataireSpat: responsable || "Le Responsable des marchés",
     signataireAutre: ligne.nom,
     nomPartie,
-    dateFait: contrat.dateSignature ? formatDateLongue(contrat.dateSignature) : "…………………",
+    dateFait: contrat.dateSignature
+      ? formatDateLongue(contrat.dateSignature)
+      : "…………………",
     signe: contrat.statut === "SIGNE",
   };
 }
@@ -311,7 +446,7 @@ const PAGE_CSS = `
 .ct-appel-info strong{display:block;font-size:15px}
 .ct-appel-info span{color:var(--pg-soft);font-size:13px}
 .ct-split{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
-@media (max-width:1000px){.ct-split{grid-template-columns:1fr}}
+@media(max-width:1000px){.ct-split{grid-template-columns:1fr}}
 .ct-col{--ct-accent:#2563eb;--ct-accent-bg:#eff6ff;background:var(--pg-card);border:1px solid var(--pg-line);border-radius:18px;overflow:hidden}
 .ct-col-p{--ct-accent:#ea580c;--ct-accent-bg:#fff7ed}
 .spat-dark-mode .ct-col{--ct-accent:#60a5fa;--ct-accent-bg:#172554}
@@ -335,12 +470,13 @@ const PAGE_CSS = `
 .ct-actions{display:flex;gap:8px;flex-wrap:wrap}
 .ct-delai{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ct-select{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--pg-line);background:var(--pg-card);color:var(--pg-text);font:inherit}
+.ct-info-duree{display:block;margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--ct-accent-bg);color:var(--pg-text);font-size:13px;line-height:1.5}
 .ct-paper{background:#e5e7eb;padding:14px;border-radius:12px;max-height:65vh;overflow:auto}
 ${DOC_CSS}
 `;
 
 /* =========================================================
-   PAGE
+   PAGE PRINCIPALE
 ========================================================= */
 
 export default function ContratsPage() {
@@ -349,21 +485,17 @@ export default function ContratsPage() {
 
   const [user, setUser] = useState(null);
   const [brut, setBrut] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [occupe, setOccupe] = useState("");
-
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [modalError, setModalError] = useState("");
-
   const [appelId, setAppelId] = useState("");
-  const [formulaire, setFormulaire] = useState(null); // { ligne, contrat? }
+  const [formulaire, setFormulaire] = useState(null);
   const [champs, setChamps] = useState(FORM_VIDE);
-  const [apercu, setApercu] = useState(null); // { ligne, contrat }
+  const [apercu, setApercu] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
-
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [themeReady, setThemeReady] = useState(false);
@@ -375,16 +507,19 @@ export default function ContratsPage() {
 
   useEffect(() => {
     setAnnee(new Date().getFullYear());
+
     try {
       setDarkMode(localStorage.getItem(THEME_KEY) === "dark");
     } catch {
       setDarkMode(false);
     }
+
     setThemeReady(true);
   }, []);
 
   useEffect(() => {
     if (!themeReady) return;
+
     try {
       localStorage.setItem(THEME_KEY, darkMode ? "dark" : "light");
     } catch {}
@@ -392,35 +527,34 @@ export default function ContratsPage() {
 
   /* ---------- Chargement ---------- */
 
-  const chargerDonnees = useCallback(
-    async (initial = false) => {
-      if (initial) setLoading(true);
-      else setRefreshing(true);
-      setError("");
+  const chargerDonnees = useCallback(async (initial = false) => {
+    if (initial) setLoading(true);
+    else setRefreshing(true);
 
-      try {
-        const session = await apiFetch("/api/auth/session");
+    setError("");
 
-        if (session?.role !== "RESPONSABLE_MARCHES") {
-          router.replace("/");
-          return;
-        }
+    try {
+      const session = await apiFetch("/api/auth/session");
 
-        setUser(session);
-        setBrut(extraireListe(await apiFetch(LISTE_URL)));
-      } catch (err) {
-        if (err?.status === 401) {
-          router.replace("/");
-          return;
-        }
-        setError(err.message || "Erreur lors du chargement des contrats.");
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+      if (session?.role !== "RESPONSABLE_MARCHES") {
+        router.replace("/");
+        return;
       }
-    },
-    [router]
-  );
+
+      setUser(session);
+      setBrut(extraireListe(await apiFetch(LISTE_URL)));
+    } catch (err) {
+      if (err?.status === 401) {
+        router.replace("/");
+        return;
+      }
+
+      setError(err.message || "Erreur lors du chargement des contrats.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [router]);
 
   useEffect(() => {
     chargerDonnees(true);
@@ -460,7 +594,7 @@ export default function ContratsPage() {
     return { fournisseurs, prestataires, signes, sansContrat };
   }, [groupes]);
 
-  /* ---------- Actions ---------- */
+  /* ---------- Gestion des erreurs ---------- */
 
   const gererErreur = (err, defaut) => {
     if (err?.status === 401) {
@@ -470,21 +604,30 @@ export default function ContratsPage() {
     setError(err.message || defaut);
   };
 
+  /* ---------- Formulaire ---------- */
+
   const ouvrirFormulaire = (ligne) => {
     const c = ligne.contrat;
+    const estPrestataire = ligne.type === "PRESTATAIRE";
 
     setChamps(
       c
         ? {
             objet: c.objet || "",
             montant: c.montant ?? "",
+            typeDuree: String(c.typeDuree || "DETERMINEE").toUpperCase(),
             delaiValeur: c.delaiValeur ?? "",
             delaiUnite: c.delaiUnite || "JOUR",
             dateDebut: c.dateDebut || "",
             lieuExecution: c.lieuExecution || "",
             clauses: c.clauses || "",
           }
-        : { ...FORM_VIDE, objet: groupe?.objet || "", lieuExecution: groupe?.lieu || "" }
+        : {
+            ...FORM_VIDE,
+            typeDuree: estPrestataire ? "DETERMINEE" : "DETERMINEE",
+            objet: groupe?.objet || "",
+            lieuExecution: groupe?.lieu || "",
+          }
     );
 
     setError("");
@@ -492,57 +635,164 @@ export default function ContratsPage() {
     setFormulaire({ ligne, contrat: c });
   };
 
-  const changerChamp = (nom) => (e) => setChamps((prev) => ({ ...prev, [nom]: e.target.value }));
+  const changerChamp = (nom) => (e) => {
+    const valeur = e.target.value;
+
+    setChamps((prev) => ({
+      ...prev,
+      [nom]: valeur,
+      ...(nom === "typeDuree" && valeur === "INDETERMINEE"
+        ? { delaiValeur: "", delaiUnite: "" }
+        : {}),
+      ...(nom === "typeDuree" && valeur === "DETERMINEE"
+        ? { delaiValeur: "", delaiUnite: "JOUR" }
+        : {}),
+    }));
+  };
+
+  /* =========================================================
+     ENREGISTREMENT CORRIGÉ
+     - Prestataire indéterminé : délai et unité = null.
+     - Prestataire déterminé : délai obligatoire.
+     - Fournisseur : délai obligatoire.
+  ========================================================= */
 
   const enregistrer = async (e) => {
     e.preventDefault();
+
     if (!formulaire || occupe) return;
 
-    const montant = Number(champs.montant);
-    const delai = Number(champs.delaiValeur);
-
-    if (!Number.isFinite(montant) || montant <= 0) return setModalError("Saisissez un montant supérieur à 0.");
-    if (!Number.isInteger(delai) || delai <= 0) return setModalError("Saisissez un délai d'exécution (nombre entier supérieur à 0).");
-
     const { ligne, contrat } = formulaire;
+
+    const estPrestataire = ligne.type === "PRESTATAIRE";
+    const estFournisseur = ligne.type === "FOURNISSEUR";
+
+    if (!estPrestataire && !estFournisseur) {
+      setModalError("Le type de soumissionnaire est invalide.");
+      return;
+    }
+
+    const typeDuree = estPrestataire
+      ? String(champs.typeDuree || "").trim().toUpperCase()
+      : null;
+
+    const estIndeterminee =
+      estPrestataire && typeDuree === "INDETERMINEE";
+
+    const estDeterminee =
+      estFournisseur ||
+      (estPrestataire && typeDuree === "DETERMINEE");
+
+    const montant = nombreOuNull(champs.montant);
+
+    // Ne jamais convertir une durée vide en 0 pour une durée indéterminée.
+    const delai = estDeterminee
+      ? nombreOuNull(champs.delaiValeur)
+      : null;
+
+    const unite = estDeterminee
+      ? String(champs.delaiUnite || "").trim().toUpperCase()
+      : null;
+
+    if (montant === null || montant <= 0) {
+      setModalError("Saisissez un montant supérieur à 0.");
+      return;
+    }
+
+    if (!String(champs.objet || "").trim()) {
+      setModalError("Veuillez renseigner l'objet du contrat.");
+      return;
+    }
+
+    if (estPrestataire && !champs.dateDebut) {
+      setModalError("Veuillez renseigner la date de début du contrat.");
+      return;
+    }
+
+    if (
+      estPrestataire &&
+      !["DETERMINEE", "INDETERMINEE"].includes(typeDuree)
+    ) {
+      setModalError("Veuillez choisir un type de durée valide.");
+      return;
+    }
+
+    if (estDeterminee && (!Number.isInteger(delai) || delai <= 0)) {
+      setModalError("Saisissez un délai d'exécution entier supérieur à 0.");
+      return;
+    }
+
+    if (
+      estDeterminee &&
+      !["JOUR", "MOIS", "ANNEE"].includes(unite)
+    ) {
+      setModalError("Veuillez choisir une unité de durée valide.");
+      return;
+    }
+
+    /*
+      IMPORTANT :
+      Pour une durée indéterminée, les trois valeurs ci-dessous
+      sont envoyées explicitement à null.
+    */
+    const donnees = {
+      objet: String(champs.objet || "").trim(),
+      montant,
+      typeDuree: estPrestataire ? typeDuree : null,
+      delaiValeur: estIndeterminee ? null : delai,
+      delaiUnite: estIndeterminee ? null : unite,
+      dateDebut: champs.dateDebut || null,
+      lieuExecution: String(champs.lieuExecution || "").trim(),
+      clauses: String(champs.clauses || "").trim(),
+    };
 
     setOccupe(`form-${ligne.idOffre}`);
     setModalError("");
 
     try {
-      await apiFetch(contrat ? `${CONTRATS_URL}/${contrat.idContrat}` : `${CONTRATS_URL}/offre/${ligne.idOffre}`, {
-        method: contrat ? "PUT" : "POST",
-        body: JSON.stringify({
-          objet: champs.objet.trim(),
-          montant,
-          delaiValeur: delai,
-          delaiUnite: champs.delaiUnite || "JOUR",
-          dateDebut: champs.dateDebut || null,
-          lieuExecution: champs.lieuExecution.trim(),
-          clauses: champs.clauses.trim(),
-        }),
-      });
+      await apiFetch(
+        contrat
+          ? `${CONTRATS_URL}/${contrat.idContrat}`
+          : `${CONTRATS_URL}/offre/${ligne.idOffre}`,
+        {
+          method: contrat ? "PUT" : "POST",
+          body: JSON.stringify(donnees),
+        }
+      );
 
       setFormulaire(null);
-      setSuccessMessage(contrat ? "Le contrat a été modifié." : `Le contrat de ${ligne.nom} a été établi.`);
+
+      setSuccessMessage(
+        contrat
+          ? "Le contrat a été modifié."
+          : `Le contrat de ${ligne.nom} a été établi.`
+      );
+
       await chargerDonnees(false);
     } catch (err) {
       if (err?.status === 401) {
         router.replace("/");
         return;
       }
+
       setModalError(err.message || "Enregistrement impossible.");
     } finally {
       setOccupe("");
     }
   };
 
+  /* ---------- Signature ---------- */
+
   const lancerSignature = async (ligne) => {
     setOccupe(`signer-${ligne.idOffre}`);
     setError("");
 
     try {
-      await apiFetch(`${CONTRATS_URL}/${ligne.contrat.idContrat}/signer`, { method: "POST" });
+      await apiFetch(
+        `${CONTRATS_URL}/${ligne.contrat.idContrat}/signer`,
+        { method: "POST" }
+      );
+
       setSuccessMessage(`Le contrat ${ligne.contrat.numero} a été signé.`);
       await chargerDonnees(false);
     } catch (err) {
@@ -552,12 +802,18 @@ export default function ContratsPage() {
     }
   };
 
+  /* ---------- Suppression ---------- */
+
   const lancerSuppression = async (ligne) => {
     setOccupe(`suppr-${ligne.idOffre}`);
     setError("");
 
     try {
-      await apiFetch(`${CONTRATS_URL}/${ligne.contrat.idContrat}`, { method: "DELETE" });
+      await apiFetch(
+        `${CONTRATS_URL}/${ligne.contrat.idContrat}`,
+        { method: "DELETE" }
+      );
+
       setSuccessMessage("Le contrat a été supprimé.");
       await chargerDonnees(false);
     } catch (err) {
@@ -569,6 +825,7 @@ export default function ContratsPage() {
 
   const signer = (ligne) => {
     if (occupe) return;
+
     setConfirmState({
       title: "Signer ce contrat ?",
       message: `Contrat ${ligne.contrat.numero} avec ${ligne.nom}. Après signature, le contrat ne pourra plus être modifié ni supprimé.`,
@@ -579,6 +836,7 @@ export default function ContratsPage() {
 
   const supprimer = (ligne) => {
     if (occupe) return;
+
     setConfirmState({
       title: "Supprimer ce contrat ?",
       message: `Le contrat ${ligne.contrat.numero} (brouillon) sera supprimé.`,
@@ -587,6 +845,8 @@ export default function ContratsPage() {
       onConfirm: () => lancerSuppression(ligne),
     });
   };
+
+  /* ---------- Impression ---------- */
 
   const imprimer = () => {
     if (!documentRef.current || !apercu) return;
@@ -599,10 +859,16 @@ export default function ContratsPage() {
     }
 
     fenetre.document.write(
-      `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${echapper(apercu.contrat.numero)}</title><style>${DOC_CSS}</style></head><body>${documentRef.current.outerHTML}</body></html>`
+      `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${echapper(
+        apercu.contrat.numero
+      )}</title><style>${DOC_CSS}</style></head><body>${
+        documentRef.current.outerHTML
+      }</body></html>`
     );
+
     fenetre.document.close();
     fenetre.focus();
+
     setTimeout(() => fenetre.print(), 300);
   };
 
@@ -611,7 +877,8 @@ export default function ContratsPage() {
   const naviguer = (item) => {
     setSidebarOpen(false);
     setNotificationOpen(false);
-    if (item.id === PAGE_ACTIVE) return;
+
+    if (item.id === "contrat") return;
     router.push(item.href);
   };
 
@@ -619,10 +886,11 @@ export default function ContratsPage() {
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
     } catch {}
+
     router.replace("/");
   };
 
-  /* ---------- Rendu d'une colonne ---------- */
+  /* ---------- Colonne fournisseurs / prestataires ---------- */
 
   const renderColonne = (type) => {
     const def = TYPES[type];
@@ -634,15 +902,19 @@ export default function ContratsPage() {
       <section className={`ct-col ${fournisseur ? "ct-col-f" : "ct-col-p"}`}>
         <div className="ct-col-head">
           <div className="ct-col-ico"><Icone size={22} /></div>
+
           <div>
             <h3>{def.titre}</h3>
             <p>{def.sousTitre}</p>
           </div>
+
           <span className="ct-col-count">{lignes.length}</span>
         </div>
 
         <div className="ct-col-body">
-          {lignes.length === 0 && <div className="ct-empty">{def.vide}</div>}
+          {lignes.length === 0 && (
+            <div className="ct-empty">{def.vide}</div>
+          )}
 
           {lignes.map((ligne) => {
             const c = ligne.contrat;
@@ -652,27 +924,48 @@ export default function ContratsPage() {
             return (
               <article className="ct-card" key={ligne.idOffre}>
                 <div className="ct-card-top">
-                  <div className="ct-rang">{ligne.rang !== null ? ligne.rang : <Trophy size={16} />}</div>
+                  <div className="ct-rang">
+                    {ligne.rang !== null ? ligne.rang : <Trophy size={16} />}
+                  </div>
+
                   <div><h4>{ligne.nom}</h4></div>
-                  <span className="ct-note">Note : {formatNote(ligne.note)} / 20</span>
+
+                  <span className="ct-note">
+                    Note : {formatNote(ligne.note)} / 20
+                  </span>
                 </div>
 
                 <div className="ct-infos">
                   {fournisseur && (ligne.nif || ligne.stat) && (
                     <div>
                       <FileText size={14} />
-                      {[ligne.nif && `NIF ${ligne.nif}`, ligne.stat && `STAT ${ligne.stat}`].filter(Boolean).join(" • ")}
+                      {[
+                        ligne.nif && `NIF ${ligne.nif}`,
+                        ligne.stat && `STAT ${ligne.stat}`,
+                      ].filter(Boolean).join(" • ")}
                     </div>
                   )}
-                  {ligne.adresse && <div><MapPin size={14} />{ligne.adresse}</div>}
-                  {ligne.email && <div><Mail size={14} />{ligne.email}</div>}
-                  {ligne.telephone && <div><Phone size={14} />{ligne.telephone}</div>}
+
+                  {ligne.adresse && (
+                    <div><MapPin size={14} />{ligne.adresse}</div>
+                  )}
+
+                  {ligne.email && (
+                    <div><Mail size={14} />{ligne.email}</div>
+                  )}
+
+                  {ligne.telephone && (
+                    <div><Phone size={14} />{ligne.telephone}</div>
+                  )}
                 </div>
 
                 <div className="ct-contrat-box">
                   {!c && (
                     <>
-                      <div className="ct-contrat-line"><StatusBadge tone="danger" label="Aucun contrat" /></div>
+                      <div className="ct-contrat-line">
+                        <StatusBadge tone="danger" label="Aucun contrat" />
+                      </div>
+
                       <div className="ct-actions">
                         <button
                           type="button"
@@ -680,7 +973,8 @@ export default function ContratsPage() {
                           onClick={() => ouvrirFormulaire(ligne)}
                           disabled={Boolean(occupe)}
                         >
-                          <Plus size={15} /> Établir le contrat
+                          <Plus size={15} />
+                          Établir le contrat
                         </button>
                       </div>
                     </>
@@ -690,25 +984,67 @@ export default function ContratsPage() {
                     <>
                       <div className="ct-contrat-line">
                         <strong>{c.numero}</strong>
-                        <StatusBadge tone={signe ? "success" : "warning"} label={signe ? `Signé le ${formatDate(c.dateSignature)}` : "Brouillon"} />
-                        <span>{formatMontant(c.montant)} • {formatDelai(c)}</span>
+
+                        <StatusBadge
+                          tone={signe ? "success" : "warning"}
+                          label={
+                            signe
+                              ? `Signé le ${formatDate(c.dateSignature)}`
+                              : "Brouillon"
+                          }
+                        />
+
+                        <span>
+                          {formatMontant(c.montant)} •{" "}
+                          {formatDelai({ ...c, type: ligne.type })}
+                          {ligne.type === "PRESTATAIRE" &&
+                            String(c.typeDuree).toUpperCase() === "DETERMINEE" &&
+                            c.dateFin && (
+                              <> • Fin : {formatDate(c.dateFin)}</>
+                            )}
+                        </span>
                       </div>
 
                       <div className="ct-actions">
-                        <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={() => setApercu({ ligne, contrat: c })}>
-                          <Eye size={15} /> Aperçu
+                        <button
+                          type="button"
+                          className="spat-button spat-button-secondary spat-button-sm"
+                          onClick={() => setApercu({ ligne, contrat: c })}
+                        >
+                          <Eye size={15} />
+                          Aperçu
                         </button>
 
                         {!signe && (
                           <>
-                            <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={() => ouvrirFormulaire(ligne)} disabled={enCours}>
-                              <Pencil size={15} /> Modifier
+                            <button
+                              type="button"
+                              className="spat-button spat-button-secondary spat-button-sm"
+                              onClick={() => ouvrirFormulaire(ligne)}
+                              disabled={enCours}
+                            >
+                              <Pencil size={15} />
+                              Modifier
                             </button>
-                            <button type="button" className="spat-button spat-button-success spat-button-sm" onClick={() => signer(ligne)} disabled={Boolean(occupe)}>
-                              <PenLine size={15} /> Signer
+
+                            <button
+                              type="button"
+                              className="spat-button spat-button-success spat-button-sm"
+                              onClick={() => signer(ligne)}
+                              disabled={Boolean(occupe)}
+                            >
+                              <PenLine size={15} />
+                              Signer
                             </button>
-                            <button type="button" className="spat-button spat-button-outline-danger spat-button-sm" onClick={() => supprimer(ligne)} disabled={Boolean(occupe)}>
-                              <Trash2 size={15} /> Supprimer
+
+                            <button
+                              type="button"
+                              className="spat-button spat-button-outline-danger spat-button-sm"
+                              onClick={() => supprimer(ligne)}
+                              disabled={Boolean(occupe)}
+                            >
+                              <Trash2 size={15} />
+                              Supprimer
                             </button>
                           </>
                         )}
@@ -724,7 +1060,7 @@ export default function ContratsPage() {
     );
   };
 
-  /* ---------- Rendu ---------- */
+  /* ---------- Chargement initial ---------- */
 
   if (loading) {
     return (
@@ -747,29 +1083,60 @@ export default function ContratsPage() {
       })
     : null;
 
+  const estPrestataireFormulaire =
+    formulaire?.ligne?.type === "PRESTATAIRE";
+
+  const dureePrestataireDeterminee =
+    estPrestataireFormulaire &&
+    String(champs.typeDuree || "").toUpperCase() === "DETERMINEE";
+
+  const dureePrestataireIndeterminee =
+    estPrestataireFormulaire &&
+    String(champs.typeDuree || "").toUpperCase() === "INDETERMINEE";
+
   return (
     <div
       className={`spat-admin ${darkMode ? "spat-dark-mode" : ""}`}
       onClick={(event) => {
-        if (!event.target.closest(".spat-settings-wrapper")) setSettingsOpen(false);
-        if (!event.target.closest(".spat-notification-wrapper")) setNotificationOpen(false);
+        if (!event.target.closest(".spat-settings-wrapper")) {
+          setSettingsOpen(false);
+        }
+
+        if (!event.target.closest(".spat-notification-wrapper")) {
+          setNotificationOpen(false);
+        }
       }}
     >
       <style>{PAGE_CSS}</style>
 
       {sidebarOpen && (
-        <button type="button" className="spat-sidebar-overlay" aria-label="Fermer le menu" onClick={() => setSidebarOpen(false)} />
+        <button
+          type="button"
+          className="spat-sidebar-overlay"
+          aria-label="Fermer le menu"
+          onClick={() => setSidebarOpen(false)}
+        />
       )}
 
-      {/* ===================== SIDEBAR ===================== */}
+      {/* SIDEBAR */}
+
       <aside className={`spat-sidebar ${sidebarOpen ? "spat-sidebar-open" : ""}`}>
         <div className="spat-brand">
-          <div className="spat-brand-logo"><img src="/spat.png" alt="Logo SPAT" /></div>
+          <div className="spat-brand-logo">
+            <img src="/spat.png" alt="Logo SPAT" />
+          </div>
+
           <div className="spat-brand-text">
             <strong>SPAT</strong>
             <span>Port de Toamasina</span>
           </div>
-          <button type="button" className="spat-mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Fermer">
+
+          <button
+            type="button"
+            className="spat-mobile-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Fermer"
+          >
             <X size={21} />
           </button>
         </div>
@@ -779,16 +1146,20 @@ export default function ContratsPage() {
         <nav className="spat-nav">
           {MENU.map((item) => {
             const Icon = item.icon;
+
             return (
               <button
                 type="button"
                 key={item.id}
-                className={`spat-nav-item ${PAGE_ACTIVE === item.id ? "spat-nav-active" : ""}`}
+                className={`spat-nav-item ${item.id === "contrat" ? "spat-nav-active" : ""}`}
                 onClick={() => naviguer(item)}
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
-                {item.id === "contrat" && stats.sansContrat > 0 && <span className="spat-nav-badge">{stats.sansContrat}</span>}
+
+                {item.id === "contrat" && stats.sansContrat > 0 && (
+                  <span className="spat-nav-badge">{stats.sansContrat}</span>
+                )}
               </button>
             );
           })}
@@ -805,13 +1176,20 @@ export default function ContratsPage() {
         </div>
       </aside>
 
-      {/* ===================== PRINCIPAL ===================== */}
+      {/* CONTENU PRINCIPAL */}
+
       <main className="spat-main">
         <header className="spat-navbar">
           <div className="spat-navbar-left">
-            <button type="button" className="spat-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Ouvrir le menu">
+            <button
+              type="button"
+              className="spat-mobile-menu"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Ouvrir le menu"
+            >
               <Menu size={22} />
             </button>
+
             <div>
               <div className="spat-breadcrumb">SPAT / Responsable</div>
               <h1>Contrats</h1>
@@ -824,17 +1202,31 @@ export default function ContratsPage() {
                 type="button"
                 className="spat-notification-button"
                 aria-label="Notifications"
-                onClick={() => { setNotificationOpen((v) => !v); setSettingsOpen(false); }}
+                onClick={() => {
+                  setNotificationOpen((v) => !v);
+                  setSettingsOpen(false);
+                }}
               >
                 <Bell size={20} />
-                {stats.sansContrat > 0 && <span className="spat-notification-dot" />}
+                {stats.sansContrat > 0 && (
+                  <span className="spat-notification-dot" />
+                )}
               </button>
 
               {notificationOpen && (
                 <div className="spat-notification-panel">
                   <div className="spat-notification-heading">
-                    <strong>Notifications ({stats.sansContrat > 0 ? 1 : 0})</strong>
-                    <button type="button" onClick={() => setNotificationOpen(false)} aria-label="Fermer"><X size={16} /></button>
+                    <strong>
+                      Notifications ({stats.sansContrat > 0 ? 1 : 0})
+                    </strong>
+
+                    <button
+                      type="button"
+                      onClick={() => setNotificationOpen(false)}
+                      aria-label="Fermer"
+                    >
+                      <X size={16} />
+                    </button>
                   </div>
 
                   {stats.sansContrat === 0 ? (
@@ -845,16 +1237,25 @@ export default function ContratsPage() {
                   ) : (
                     <div className="spat-notification-list">
                       <div className="spat-notification-item">
-                        <div className="spat-notification-icon"><AlertTriangle size={18} /></div>
+                        <div className="spat-notification-icon">
+                          <AlertTriangle size={18} />
+                        </div>
+
                         <div className="spat-notification-body">
                           <strong>Contrats à établir</strong>
-                          <p>{stats.sansContrat} soumissionnaire(s) retenu(s) sans contrat.</p>
+                          <p>
+                            {stats.sansContrat} soumissionnaire(s) retenu(s) sans contrat.
+                          </p>
                         </div>
                       </div>
                     </div>
                   )}
 
-                  <button type="button" className="spat-notification-footer" onClick={() => setNotificationOpen(false)}>
+                  <button
+                    type="button"
+                    className="spat-notification-footer"
+                    onClick={() => setNotificationOpen(false)}
+                  >
                     Fermer
                   </button>
                 </div>
@@ -866,7 +1267,10 @@ export default function ContratsPage() {
                 type="button"
                 className="spat-settings-button"
                 aria-label="Paramètres"
-                onClick={() => { setSettingsOpen((v) => !v); setNotificationOpen(false); }}
+                onClick={() => {
+                  setSettingsOpen((v) => !v);
+                  setNotificationOpen(false);
+                }}
               >
                 <Settings size={20} />
               </button>
@@ -875,6 +1279,7 @@ export default function ContratsPage() {
                 <div className="spat-settings-menu">
                   <div className="spat-settings-title">
                     <div className="spat-avatar">{initiale(nomComplet)}</div>
+
                     <div>
                       <strong>{nomComplet}</strong>
                       <span>Responsable des marchés</span>
@@ -893,6 +1298,7 @@ export default function ContratsPage() {
                   >
                     {darkMode ? <Moon size={18} /> : <Sun size={18} />}
                     <span>Mode sombre</span>
+
                     <span className={`spat-switch ${darkMode ? "spat-switch-on" : ""}`}>
                       <span className="spat-switch-thumb" />
                     </span>
@@ -900,7 +1306,11 @@ export default function ContratsPage() {
 
                   <div className="spat-settings-divider" />
 
-                  <button type="button" className="spat-settings-item spat-settings-logout" onClick={deconnexion}>
+                  <button
+                    type="button"
+                    className="spat-settings-item spat-settings-logout"
+                    onClick={deconnexion}
+                  >
                     <LogOut size={18} />
                     <span>Déconnexion</span>
                   </button>
@@ -910,6 +1320,7 @@ export default function ContratsPage() {
 
             <div className="spat-profile">
               <div className="spat-avatar">{initiale(nomComplet)}</div>
+
               <div className="spat-profile-info">
                 <strong>{nomComplet}</strong>
                 <span>Responsable des marchés</span>
@@ -923,7 +1334,9 @@ export default function ContratsPage() {
             <div className="spat-alert spat-alert-error" role="alert">
               <AlertCircle size={19} />
               <span>{error}</span>
-              <button type="button" onClick={() => setError("")}><X size={17} /></button>
+              <button type="button" onClick={() => setError("")}>
+                <X size={17} />
+              </button>
             </div>
           )}
 
@@ -931,28 +1344,66 @@ export default function ContratsPage() {
             <div className="spat-alert spat-alert-success" role="status">
               <CheckCircle2 size={19} />
               <span>{successMessage}</span>
-              <button type="button" onClick={() => setSuccessMessage("")}><X size={17} /></button>
+              <button type="button" onClick={() => setSuccessMessage("")}>
+                <X size={17} />
+              </button>
             </div>
           )}
 
           <div className="spat-page-toolbar">
             <div>
               <h2>Contrats des soumissionnaires retenus</h2>
-              <p>Établissez, signez et imprimez le contrat de chaque soumissionnaire publié : fournisseurs à gauche, prestataires à droite.</p>
+              <p>
+                Établissez, signez et imprimez le contrat de chaque soumissionnaire
+                publié : fournisseurs à gauche, prestataires à droite.
+              </p>
             </div>
+
             <div className="spat-tools-right">
-              <button type="button" className="spat-button spat-button-secondary" onClick={() => chargerDonnees(false)} disabled={refreshing}>
-                <RefreshCw size={16} className={refreshing ? "spat-spin" : ""} /> Actualiser
+              <button
+                type="button"
+                className="spat-button spat-button-secondary"
+                onClick={() => chargerDonnees(false)}
+                disabled={refreshing}
+              >
+                <RefreshCw size={16} className={refreshing ? "spat-spin" : ""} />
+                Actualiser
               </button>
             </div>
           </div>
 
           <div className="pg">
             <div className="spat-stats-grid">
-              <StatCard icon={Building2} label="Fournisseurs retenus" value={stats.fournisseurs} detail="Contrats de fourniture" />
-              <StatCard icon={UserRound} tone="warning" label="Prestataires retenus" value={stats.prestataires} detail="Contrats de prestation" />
-              <StatCard icon={FileSignature} tone="danger" label="Contrats à établir" value={stats.sansContrat} detail="Soumissionnaires sans contrat" />
-              <StatCard icon={CheckCircle2} tone="success" label="Contrats signés" value={stats.signes} detail="Tous appels confondus" />
+              <StatCard
+                icon={Building2}
+                label="Fournisseurs retenus"
+                value={stats.fournisseurs}
+                detail="Contrats de fourniture"
+              />
+
+              <StatCard
+                icon={UserRound}
+                tone="warning"
+                label="Prestataires retenus"
+                value={stats.prestataires}
+                detail="Contrats de prestation"
+              />
+
+              <StatCard
+                icon={FileSignature}
+                tone="danger"
+                label="Contrats à établir"
+                value={stats.sansContrat}
+                detail="Soumissionnaires sans contrat"
+              />
+
+              <StatCard
+                icon={CheckCircle2}
+                tone="success"
+                label="Contrats signés"
+                value={stats.signes}
+                detail="Tous appels confondus"
+              />
             </div>
 
             {groupes.length === 0 ? (
@@ -960,16 +1411,24 @@ export default function ContratsPage() {
                 <div className="spat-empty">
                   <FileSignature size={32} />
                   <strong>Aucun résultat publié pour le moment</strong>
-                  <p>Publiez d'abord le résultat d'un appel d'offres dans « Listes transmises ».</p>
+                  <p>
+                    Publiez d'abord le résultat d'un appel d'offres dans « Listes transmises ».
+                  </p>
                 </div>
               </section>
             ) : (
               <>
                 <div className="ct-toolbar">
                   <Filter size={17} />
-                  <select value={groupe ? String(groupe.id) : ""} onChange={(e) => setAppelId(e.target.value)}>
+
+                  <select
+                    value={groupe ? String(groupe.id) : ""}
+                    onChange={(e) => setAppelId(e.target.value)}
+                  >
                     {groupes.map((g) => (
-                      <option key={g.id} value={g.id}>{g.reference} — {g.objet}</option>
+                      <option key={g.id} value={g.id}>
+                        {g.reference} — {g.objet}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -979,12 +1438,12 @@ export default function ContratsPage() {
                     <strong>{groupe.reference} — {groupe.objet}</strong>
                     <span>
                       {groupe.lieu ? `Lieu d'exécution : ${groupe.lieu} • ` : ""}
-                      {groupe.fournisseurs.length} fournisseur(s) • {groupe.prestataires.length} prestataire(s)
+                      {groupe.fournisseurs.length} fournisseur(s) •{" "}
+                      {groupe.prestataires.length} prestataire(s)
                     </span>
                   </div>
                 )}
 
-                {/* DEUX CONTRATS : FOURNISSEUR (GAUCHE) | PRESTATAIRE (DROITE) */}
                 <div className="ct-split">
                   {renderColonne("FOURNISSEUR")}
                   {renderColonne("PRESTATAIRE")}
@@ -1000,26 +1459,50 @@ export default function ContratsPage() {
         </section>
       </main>
 
-      {/* ===================== FORMULAIRE : ÉTABLIR / MODIFIER ===================== */}
+      {/* FORMULAIRE DU CONTRAT */}
+
       {formulaire && (
-        <div className="spat-modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && !occupe) setFormulaire(null); }}>
-          <section className="spat-modal spat-modal-lg pg" role="dialog" aria-modal="true">
+        <div
+          className="spat-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !occupe) {
+              setFormulaire(null);
+            }
+          }}
+        >
+          <section
+            className="spat-modal spat-modal-lg pg"
+            role="dialog"
+            aria-modal="true"
+          >
             <div className="spat-modal-heading">
               <div>
                 <span className="spat-modal-kicker">CONTRAT</span>
+
                 <h2>
-                  {formulaire.contrat ? "Modifier" : "Établir"} le {TYPES[formulaire.ligne.type]?.titre?.toLowerCase() || "contrat"}
+                  {formulaire.contrat ? "Modifier" : "Établir"} le{" "}
+                  {TYPES[formulaire.ligne.type]?.titre?.toLowerCase() || "contrat"}
                 </h2>
-                <p className="spat-muted">{formulaire.ligne.nom} — {TYPES[formulaire.ligne.type]?.partie}</p>
+
+                <p className="spat-muted">
+                  {formulaire.ligne.nom} — {TYPES[formulaire.ligne.type]?.partie}
+                </p>
               </div>
-              <button type="button" className="spat-icon-button" onClick={() => setFormulaire(null)} disabled={Boolean(occupe)}>
+
+              <button
+                type="button"
+                className="spat-icon-button"
+                onClick={() => setFormulaire(null)}
+                disabled={Boolean(occupe)}
+              >
                 <X size={19} />
               </button>
             </div>
 
             {modalError && (
               <div className="spat-alert spat-alert-error" role="alert">
-                <AlertCircle size={19} /><span>{modalError}</span>
+                <AlertCircle size={19} />
+                <span>{modalError}</span>
               </div>
             )}
 
@@ -1027,51 +1510,137 @@ export default function ContratsPage() {
               <div className="spat-form-grid">
                 <label className="spat-full">
                   Objet du contrat
-                  <input value={champs.objet} onChange={changerChamp("objet")} placeholder="Par défaut : objet de l'appel d'offres" />
+                  <input
+                    value={champs.objet}
+                    onChange={changerChamp("objet")}
+                    placeholder="Par défaut : objet de l'appel d'offres"
+                    required
+                  />
                 </label>
 
                 <label>
-                  Montant (Ar) 
-                  <input type="number" min="0" step="0.01" required value={champs.montant} onChange={changerChamp("montant")} />
+                  Montant (Ar)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={champs.montant}
+                    onChange={changerChamp("montant")}
+                  />
                 </label>
+
+                {estPrestataireFormulaire && (
+                  <label>
+                    Type de durée
+                    <select
+                      className="ct-select"
+                      value={champs.typeDuree}
+                      onChange={changerChamp("typeDuree")}
+                      required
+                    >
+                      <option value="DETERMINEE">Durée déterminée</option>
+                      <option value="INDETERMINEE">Durée indéterminée</option>
+                    </select>
+                  </label>
+                )}
 
                 <label>
                   Date de début
-                  <input type="date" value={champs.dateDebut} onChange={changerChamp("dateDebut")} />
+                  <input
+                    type="date"
+                    value={champs.dateDebut}
+                    onChange={changerChamp("dateDebut")}
+                    required={estPrestataireFormulaire}
+                  />
                 </label>
 
-                <div className="spat-full">
-                  <label style={{ display: "block", marginBottom: 6 }}>Délai d'exécution </label>
-                  <div className="ct-delai">
-                    <input
-                      type="number" min="1" step="1" required placeholder="Durée"
-                      value={champs.delaiValeur} onChange={changerChamp("delaiValeur")}
-                    />
-                    <select className="ct-select" aria-label="Unité du délai" value={champs.delaiUnite} onChange={changerChamp("delaiUnite")}>
-                      <option value="JOUR">Jour(s)</option>
-                      <option value="MOIS">Mois</option>
-                      <option value="ANNEE">Année(s)</option>
-                    </select>
+                {(!estPrestataireFormulaire || dureePrestataireDeterminee) && (
+                  <div className="spat-full">
+                    <label style={{ display: "block", marginBottom: 6 }}>
+                      {estPrestataireFormulaire
+                        ? "Durée du contrat"
+                        : "Délai d'exécution"}
+                    </label>
+
+                    <div className="ct-delai">
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        placeholder="Durée"
+                        value={champs.delaiValeur}
+                        onChange={changerChamp("delaiValeur")}
+                      />
+
+                      <select
+                        className="ct-select"
+                        aria-label="Unité du délai"
+                        value={champs.delaiUnite}
+                        onChange={changerChamp("delaiUnite")}
+                        required
+                      >
+                        <option value="JOUR">Jour(s)</option>
+                        <option value="MOIS">Mois</option>
+                        <option value="ANNEE">Année(s)</option>
+                      </select>
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {dureePrestataireIndeterminee && (
+                  <div className="spat-full">
+                    <div className="ct-info-duree">
+                      <strong>Durée indéterminée</strong>
+                      <p>
+                        Le contrat commence à la date indiquée ci-dessus.
+                        Aucune durée d'exécution ni date de fin ne sera fixée.
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 <label className="spat-full">
                   Lieu d'exécution / livraison
-                  <input value={champs.lieuExecution} onChange={changerChamp("lieuExecution")} />
+                  <input
+                    value={champs.lieuExecution}
+                    onChange={changerChamp("lieuExecution")}
+                  />
                 </label>
 
                 <label className="spat-full">
                   Clauses particulières
-                  <textarea rows={4} value={champs.clauses} onChange={changerChamp("clauses")} placeholder="Facultatif" />
+                  <textarea
+                    rows={4}
+                    value={champs.clauses}
+                    onChange={changerChamp("clauses")}
+                    placeholder="Facultatif"
+                  />
                 </label>
               </div>
 
               <div className="spat-modal-footer">
-                <button type="button" className="spat-button spat-button-secondary" onClick={() => setFormulaire(null)} disabled={Boolean(occupe)}>
+                <button
+                  type="button"
+                  className="spat-button spat-button-secondary"
+                  onClick={() => setFormulaire(null)}
+                  disabled={Boolean(occupe)}
+                >
                   Annuler
                 </button>
-                <button type="submit" className="spat-button spat-button-primary" disabled={Boolean(occupe)}>
-                  {occupe ? <RefreshCw size={16} className="spat-spin" /> : <FileSignature size={16} />}
+
+                <button
+                  type="submit"
+                  className="spat-button spat-button-primary"
+                  disabled={Boolean(occupe)}
+                >
+                  {occupe ? (
+                    <RefreshCw size={16} className="spat-spin" />
+                  ) : (
+                    <FileSignature size={16} />
+                  )}
+
                   {occupe ? "Enregistrement..." : "Enregistrer"}
                 </button>
               </div>
@@ -1080,55 +1649,87 @@ export default function ContratsPage() {
         </div>
       )}
 
-      {/* ===================== APERÇU / IMPRESSION ===================== */}
+      {/* APERÇU / IMPRESSION */}
+
       {apercu && documentContrat && (
-        <div className="spat-modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setApercu(null); }}>
-          <section className="spat-modal spat-modal-lg pg" role="dialog" aria-modal="true" style={{ maxWidth: 860 }}>
+        <div
+          className="spat-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setApercu(null);
+          }}
+        >
+          <section
+            className="spat-modal spat-modal-lg pg"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: 860 }}
+          >
             <div className="spat-modal-heading">
               <div>
                 <span className="spat-modal-kicker">APERÇU</span>
                 <h2>{apercu.contrat.numero}</h2>
               </div>
+
               <div className="spat-tools-right">
-                <button type="button" className="spat-button spat-button-secondary spat-button-sm" onClick={imprimer}>
-                  <Printer size={15} /> Imprimer
+                <button
+                  type="button"
+                  className="spat-button spat-button-secondary spat-button-sm"
+                  onClick={imprimer}
+                >
+                  <Printer size={15} />
+                  Imprimer
                 </button>
-                <button type="button" className="spat-icon-button" onClick={() => setApercu(null)}><X size={19} /></button>
+
+                <button
+                  type="button"
+                  className="spat-icon-button"
+                  onClick={() => setApercu(null)}
+                >
+                  <X size={19} />
+                </button>
               </div>
             </div>
 
             <div className="ct-paper">
               <div className="ct-doc" ref={documentRef}>
                 <h1>{documentContrat.titre}</h1>
-                <div className="ct-doc-num">N° {documentContrat.numero}</div>
+
+                <div className="ct-doc-num">
+                  N° {documentContrat.numero}
+                </div>
 
                 <div className="ct-doc-sous">Entre les soussignés</div>
+
                 <p>{documentContrat.partieSpat}</p>
                 <p>et</p>
                 <p>{documentContrat.partieAutre}</p>
-
                 <p>Il a été convenu et arrêté ce qui suit :</p>
 
                 {documentContrat.articles.map((a, i) => (
-                  <div key={a.titre}>
+                  <div key={`${a.titre}-${i}`}>
                     <h3>Article {i + 1} — {a.titre}</h3>
                     <p>{a.texte}</p>
                   </div>
                 ))}
 
                 <p style={{ marginTop: 18 }}>
-                  Fait à Toamasina, le {documentContrat.dateFait}, en deux exemplaires originaux.
+                  Fait à Toamasina, le {documentContrat.dateFait}, en deux
+                  exemplaires originaux.
                 </p>
 
                 <div className="ct-doc-sign">
                   <div>
-                    {documentContrat.signe && <span className="ct-doc-cachet">SIGNÉ</span>}
+                    {documentContrat.signe && (
+                      <span className="ct-doc-cachet">SIGNÉ</span>
+                    )}
                     <strong>Pour la SPAT</strong>
                     {documentContrat.signataireSpat}
                   </div>
 
                   <div>
-                    {documentContrat.signe && <span className="ct-doc-cachet">SIGNÉ</span>}
+                    {documentContrat.signe && (
+                      <span className="ct-doc-cachet">SIGNÉ</span>
+                    )}
                     <strong>Pour {documentContrat.nomPartie}</strong>
                     {documentContrat.signataireAutre}
                   </div>
@@ -1139,10 +1740,21 @@ export default function ContratsPage() {
         </div>
       )}
 
-      {/* ===================== CONFIRMATION ===================== */}
+      {/* CONFIRMATION */}
+
       {confirmState && (
-        <div className="spat-modal-overlay" style={{ zIndex: 1200 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirmState(null); }}>
-          <section className="spat-modal spat-modal-sm" role="alertdialog" aria-modal="true">
+        <div
+          className="spat-modal-overlay"
+          style={{ zIndex: 1200 }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirmState(null);
+          }}
+        >
+          <section
+            className="spat-modal spat-modal-sm"
+            role="alertdialog"
+            aria-modal="true"
+          >
             <div className="spat-modal-heading">
               <div>
                 <span className="spat-modal-kicker">CONFIRMATION</span>
@@ -1153,11 +1765,26 @@ export default function ContratsPage() {
             <p className="spat-confirm-text">{confirmState.message}</p>
 
             <div className="spat-modal-footer">
-              <button type="button" className="spat-button spat-button-secondary" onClick={() => setConfirmState(null)}>Retour</button>
               <button
                 type="button"
-                className={`spat-button ${confirmState.danger ? "spat-button-danger" : "spat-button-primary"}`}
-                onClick={() => { const fn = confirmState.onConfirm; setConfirmState(null); fn(); }}
+                className="spat-button spat-button-secondary"
+                onClick={() => setConfirmState(null)}
+              >
+                Retour
+              </button>
+
+              <button
+                type="button"
+                className={`spat-button ${
+                  confirmState.danger
+                    ? "spat-button-danger"
+                    : "spat-button-primary"
+                }`}
+                onClick={() => {
+                  const fn = confirmState.onConfirm;
+                  setConfirmState(null);
+                  fn();
+                }}
               >
                 {confirmState.confirmLabel}
               </button>

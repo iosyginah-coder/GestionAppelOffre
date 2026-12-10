@@ -45,25 +45,24 @@ public class UtilisateurService {
 
     private final UtilisateurRepository utilisateurRepository;
     private final PasswordEncoder passwordEncoder;
-    private final EmailNotificationService emailService;
+    private final PasswordResetService passwordResetService;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
     public UtilisateurService(
             UtilisateurRepository utilisateurRepository,
             PasswordEncoder passwordEncoder,
-            EmailNotificationService emailService) {
+            PasswordResetService passwordResetService) {
 
         this.utilisateurRepository = utilisateurRepository;
         this.passwordEncoder = passwordEncoder;
-        this.emailService = emailService;
+        this.passwordResetService = passwordResetService;
     }
 
     // 3. OBTENIR TOUS LES UTILISATEURS
 
     @Transactional(readOnly = true)
     public List<Utilisateur> obtenirTous() {
-
         return utilisateurRepository.findAll();
     }
 
@@ -117,6 +116,7 @@ public class UtilisateurService {
             );
         }
 
+        // Générer un mot de passe temporaire
         String motDePasseTemporaire =
                 genererMotDePasseTemporaire();
 
@@ -134,13 +134,13 @@ public class UtilisateurService {
 
         utilisateur.setStatut("ACTIF");
 
+        // Enregistrer d'abord le nouvel utilisateur
         Utilisateur utilisateurEnregistre =
                 utilisateurRepository.saveAndFlush(utilisateur);
 
-        // Envoyer les identifiants par Gmail
-        emailService.envoyerIdentifiants(
-                email,
-                matricule,
+        // Générer le token et envoyer le mail de création
+        passwordResetService.envoyerLienCreationCompte(
+                utilisateurEnregistre,
                 motDePasseTemporaire
         );
 
@@ -219,11 +219,7 @@ public class UtilisateurService {
         Utilisateur utilisateur = obtenirParId(id);
 
         try {
-
             utilisateurRepository.delete(utilisateur);
-
-            // Forcer l'exécution SQL pour détecter
-            // immédiatement les contraintes de clés étrangères.
             utilisateurRepository.flush();
 
         } catch (DataIntegrityViolationException e) {
@@ -257,20 +253,8 @@ public class UtilisateurService {
 
         verifierEmail(utilisateur.getEmail());
 
-        String nouveauMotDePasse =
-                genererMotDePasseTemporaire();
-
-        utilisateur.setMotDePasse(
-                passwordEncoder.encode(nouveauMotDePasse)
-        );
-
-        utilisateurRepository.saveAndFlush(utilisateur);
-
-        emailService.envoyerIdentifiants(
-                utilisateur.getEmail(),
-                utilisateur.getMatricule(),
-                nouveauMotDePasse
-        );
+        // Utiliser le même système sécurisé de token
+        passwordResetService.envoyerNouveauMotDePasse(matricule);
     }
 
     // 10. GENERER UN MOT DE PASSE TEMPORAIRE
@@ -312,7 +296,6 @@ public class UtilisateurService {
     private void verifierNom(String nom) {
 
         if (!StringUtils.hasText(nom)) {
-
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Le nom complet est obligatoire."
@@ -339,7 +322,6 @@ public class UtilisateurService {
     private void verifierRole(String role) {
 
         if (!ROLES.contains(role)) {
-
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Rôle invalide. Les rôles autorisés sont : "
@@ -354,7 +336,6 @@ public class UtilisateurService {
     private void verifierDepartement(String departement) {
 
         if (!StringUtils.hasText(departement)) {
-
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Le département est obligatoire."
@@ -365,7 +346,6 @@ public class UtilisateurService {
     // 16. VERIFIER SI LE MATRICULE EXISTE
 
     private boolean matriculeExiste(String matricule) {
-
         return utilisateurRepository.existsByMatricule(matricule);
     }
 
@@ -389,14 +369,12 @@ public class UtilisateurService {
     // 18. NETTOYER UNE VALEUR
 
     private String nettoyer(String valeur) {
-
         return valeur == null ? null : valeur.trim();
     }
 
     // 19. NORMALISER UNE VALEUR
 
     private String normaliser(String valeur) {
-
         return valeur == null
                 ? ""
                 : valeur.trim().toUpperCase(Locale.ROOT);

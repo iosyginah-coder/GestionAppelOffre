@@ -37,7 +37,59 @@ public class EmailNotificationService {
         this.utilisateurRepository = utilisateurRepository;
     }
 
-    // 1. EMAIL APRES CREATION D'UN COMPTE
+    // 1. EMAIL APRES CREATION D'UN COMPTE AVEC LIEN
+
+    public void envoyerEmailCreationCompte(
+            String email,
+            String nomComplet,
+            String matricule,
+            String motDePasse,
+            String lien) {
+
+        verifierAdresseEmail(
+                email,
+                "L'adresse e-mail de l'utilisateur"
+        );
+
+        verifierMatricule(matricule);
+
+        if (!StringUtils.hasText(nomComplet)
+                || !StringUtils.hasText(motDePasse)
+                || !StringUtils.hasText(lien)) {
+
+            throw new IllegalArgumentException(
+                    "Le nom, le mot de passe et le lien sont obligatoires."
+            );
+        }
+
+        String contenu =
+                "Bonjour " + nomComplet + ",\n\n"
+                        + "Votre compte sur la plateforme SPAT a été créé avec succès.\n\n"
+                        + "Voici vos identifiants de connexion :\n\n"
+                        + "Nom complet : " + nomComplet + "\n"
+                        + "Matricule : " + matricule + "\n"
+                        + "Mot de passe temporaire : " + motDePasse + "\n\n"
+                        + "Pour modifier votre mot de passe, cliquez sur le lien suivant :\n\n"
+                        + lien + "\n\n"
+                        + "Ce lien est valable pendant 15 minutes et ne peut être "
+                        + "utilisé qu'une seule fois.\n\n"
+                        + "Sur la page de modification, saisissez votre mot de passe "
+                        + "temporaire, puis choisissez votre nouveau mot de passe.\n\n"
+                        + "Pour votre sécurité, ne communiquez jamais vos identifiants "
+                        + "à une autre personne.\n\n"
+                        + "Cordialement,\n"
+                        + "Administration SPAT Madagascar";
+
+        envoyer(
+                email,
+                "SPAT - Confirmation de création de votre compte",
+                contenu,
+                "l'utilisateur " + matricule
+        );
+    }
+
+    // 2. ANCIEN EMAIL DE CREATION
+    // CONSERVE POUR COMPATIBILITE AVEC LES ANCIENS APPELS
 
     public void envoyerIdentifiants(
             String email,
@@ -45,7 +97,11 @@ public class EmailNotificationService {
             String motDePasse) {
 
         verifierMatricule(matricule);
-        verifierAdresseEmail(email, "L'adresse e-mail de l'utilisateur");
+
+        verifierAdresseEmail(
+                email,
+                "L'adresse e-mail de l'utilisateur"
+        );
 
         if (!StringUtils.hasText(motDePasse)) {
             throw new IllegalArgumentException(
@@ -79,7 +135,7 @@ public class EmailNotificationService {
         );
     }
 
-    // 2. EMAIL AVEC MOT DE PASSE TEMPORAIRE ET LIEN DE MODIFICATION
+    // 3. EMAIL AVEC MOT DE PASSE TEMPORAIRE ET LIEN DE REINITIALISATION
 
     public void envoyerEmailReinitialisation(
             String email,
@@ -95,11 +151,12 @@ public class EmailNotificationService {
 
         verifierMatricule(matricule);
 
-        if (!StringUtils.hasText(motDePasseTemporaire)
+        if (!StringUtils.hasText(nomComplet)
+                || !StringUtils.hasText(motDePasseTemporaire)
                 || !StringUtils.hasText(lien)) {
 
             throw new IllegalArgumentException(
-                    "Le mot de passe temporaire et le lien sont obligatoires."
+                    "Le nom, le mot de passe temporaire et le lien sont obligatoires."
             );
         }
 
@@ -131,7 +188,7 @@ public class EmailNotificationService {
         );
     }
 
-    // 3. ANCIENNE METHODE DE REINITIALISATION
+    // 4. ANCIENNE METHODE DE REINITIALISATION
     // CONSERVEE POUR COMPATIBILITE
 
     public void envoyerMotDePasseReinitialise(
@@ -171,7 +228,7 @@ public class EmailNotificationService {
         );
     }
 
-    // 4. NOTIFIER L'ADMINISTRATEUR D'UNE NOUVELLE DEMANDE
+    // 5. NOTIFIER L'ADMINISTRATEUR D'UNE NOUVELLE DEMANDE
 
     public void envoyerDemandeReinitialisation(String matricule) {
 
@@ -204,7 +261,7 @@ public class EmailNotificationService {
         );
     }
 
-    // 5. NOTIFIER L'UTILISATEUR DU REFUS
+    // 6. NOTIFIER L'UTILISATEUR DU REFUS
 
     public void envoyerNotificationDemandeRejetee(String matricule) {
 
@@ -234,7 +291,7 @@ public class EmailNotificationService {
         );
     }
 
-    // 6. RECHERCHER UN UTILISATEUR
+    // 7. RECHERCHER UN UTILISATEUR
 
     private Utilisateur rechercherUtilisateur(String matricule) {
 
@@ -244,7 +301,7 @@ public class EmailNotificationService {
                 ));
     }
 
-    // 7. VERIFIER LE MATRICULE
+    // 8. VERIFIER LE MATRICULE
 
     private void verifierMatricule(String matricule) {
 
@@ -257,7 +314,7 @@ public class EmailNotificationService {
         }
     }
 
-    // 8. VERIFIER L'ADRESSE EMAIL
+    // 9. VERIFIER L'ADRESSE EMAIL
 
     private void verifierAdresseEmail(String email, String libelle) {
 
@@ -276,7 +333,7 @@ public class EmailNotificationService {
         }
     }
 
-    // 9. ENVOYER L'EMAIL AVEC GMAIL SMTP
+    // 10. ENVOYER L'EMAIL AVEC GMAIL SMTP
 
     private void envoyer(
             String destinataire,

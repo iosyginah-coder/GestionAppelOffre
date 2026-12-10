@@ -1,166 +1,324 @@
+/* ==========================================================
+   SPAT - CHANGEMENT DU MOT DE PASSE
+   FOND /portbg.jpg • FORMULAIRE BLANC AERE • UNE PAGE
+   ========================================================== */
 
-* {
+:root {
+  --spat-bleu-clair: #0e6ba8;
+  --spat-bleu-principal: #0a4d8c;
+  --spat-bleu-fonce: #062b5c;
+  --spat-accent-cyan: #7fd8ff;
+  --spat-blanc: #ffffff;
+  --spat-texte-principal: #062b5c;
+  --spat-texte-secondaire: #3d5a78;
+  --spat-bordure-champ: #cfe3f7;
+  --spat-fond-champ: #ffffff;
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
-.mdp-page {
-  min-height: 100vh;
+/* ==========================================================
+   VUE PLEIN ECRAN SANS SCROLL (DESKTOP)
+   ========================================================== */
+
+html,
+body {
   width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--spat-bleu-fonce);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* ==========================================================
+   PAGE PRINCIPALE (FOND /portbg.jpg + VOILE DOUX)
+   ========================================================== */
+
+.mdp-page {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+
   display: flex;
   align-items: center;
   justify-content: center;
+
   position: relative;
   overflow: hidden;
-  padding: 35px 18px;
+
+  padding: 18px 16px;
+
   background:
-    radial-gradient(circle at 10% 10%, rgba(30, 115, 200, 0.16), transparent 32%),
-    radial-gradient(circle at 90% 90%, rgba(11, 77, 162, 0.14), transparent 32%),
-    #f1f5fb;
-  font-family: Arial, Helvetica, sans-serif;
-  color: #172b4d;
+    linear-gradient(
+      140deg,
+      rgba(10, 82, 138, 0.58) 0%,
+      rgba(7, 47, 94, 0.52) 50%,
+      rgba(5, 31, 66, 0.66) 100%
+    ),
+    url("/portbg.jpg") center center / cover no-repeat fixed,
+    linear-gradient(145deg, #0e6ba8 0%, #062b5c 100%);
+
+  color: var(--spat-texte-principal);
 }
+
+/* ==========================================================
+   DECORATIONS GEOMETRIQUES DISCRETES
+   ========================================================== */
 
 .mdp-decoration {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  filter: blur(2px);
+  z-index: 0;
 }
 
 .mdp-decoration-un {
-  width: 280px;
-  height: 280px;
-  background: rgba(30, 115, 200, 0.08);
-  top: -100px;
-  left: -90px;
+  width: 300px;
+  height: 300px;
+  top: -120px;
+  left: -110px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(255, 255, 255, 0.14),
+    rgba(255, 255, 255, 0) 72%
+  );
 }
 
 .mdp-decoration-deux {
-  width: 350px;
-  height: 350px;
-  background: rgba(11, 77, 162, 0.07);
+  width: 340px;
+  height: 340px;
   bottom: -150px;
-  right: -100px;
+  right: -120px;
+  background: radial-gradient(
+    circle at 65% 65%,
+    rgba(4, 24, 54, 0.25),
+    rgba(4, 24, 54, 0) 72%
+  );
 }
 
 .mdp-decoration-trois {
-  width: 120px;
-  height: 120px;
-  background: rgba(30, 115, 200, 0.08);
-  top: 15%;
-  right: 13%;
+  width: 80px;
+  height: 80px;
+  top: 8%;
+  right: 12%;
+  border: 10px solid rgba(255, 255, 255, 0.14);
 }
+
+/* ==========================================================
+   CARTE PRINCIPALE (BLANCHE, COMPACTE, UNE PAGE)
+   ========================================================== */
 
 .mdp-carte {
   width: 100%;
-  max-width: 490px;
+  max-width: 410px;
+  max-height: calc(100dvh - 36px);
+
   position: relative;
   z-index: 2;
-  background: #ffffff;
-  padding: 38px 40px 25px;
-  border: 1px solid #e4eaf2;
-  border-radius: 22px;
-  box-shadow: 0 20px 65px rgba(20, 48, 87, 0.12);
+  margin: 0 auto;
+
+  padding: 20px 22px 16px;
+
+  background: var(--spat-blanc);
+  color: var(--spat-texte-principal);
+
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  border-radius: 18px;
+
+  box-shadow:
+    0 20px 46px rgba(3, 20, 46, 0.34),
+    0 6px 16px rgba(3, 20, 46, 0.18);
+
+  animation: mdp-apparition 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes mdp-apparition {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================
+   LOGO /spat.png
+   ========================================================== */
+
 .mdp-logo {
-  width: 72px;
-  height: 72px;
-  margin: 0 auto 22px;
+  width: 50px;
+  height: 50px;
+  margin: 0 auto 10px;
+
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
-  background: linear-gradient(135deg, #0b4da2, #1e73c8);
-  border-radius: 21px;
-  box-shadow: 0 9px 22px rgba(11, 77, 162, 0.25);
+
+  color: var(--spat-bleu-principal);
+  background: var(--spat-blanc);
+
+  border: 2px solid #cfe3f7;
+  border-radius: 50%;
+  overflow: hidden;
+
+  box-shadow: 0 4px 12px rgba(6, 43, 92, 0.1);
 }
+
+.mdp-logo-img {
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  display: block;
+}
+
+/* ==========================================================
+   ENTETE COMPACTE
+   ========================================================== */
 
 .mdp-entete {
   text-align: center;
-  margin-bottom: 28px;
+  margin-bottom: 12px;
 }
 
 .mdp-sous-titre {
   display: inline-block;
-  color: #1e73c8;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  margin-bottom: 10px;
+  color: var(--spat-bleu-principal);
+
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f2f8fe;
+  border: 1px solid #d5e7f8;
+  margin-bottom: 5px;
 }
 
 .mdp-entete h1 {
-  color: #102b50;
-  font-size: 25px;
-  font-weight: 800;
-  margin: 0 0 12px;
+  color: var(--spat-bleu-fonce);
+  font-size: 18.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+  margin: 0 0 4px;
 }
 
 .mdp-entete p {
-  color: #718096;
-  font-size: 13px;
-  line-height: 1.7;
+  color: var(--spat-texte-secondaire);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.4;
   margin: 0;
 }
 
-.mdp-formulaire {
+/* ==========================================================
+   FORMULAIRE BLANC AVEC UN PEU PLUS D'ESPACE
+   ========================================================== */
+
+.mdp-formulaire,
+.mdp-formulaire-blanc {
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 12px;
+  padding: 15px 14px;
+  border-radius: 14px;
+  background: var(--spat-blanc);
+  color: var(--spat-bleu-fonce);
+  border: 1px solid #e1eef9;
 }
 
 .mdp-champ-groupe {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 5px;
+  background: var(--spat-blanc);
 }
 
 .mdp-champ-groupe label {
-  color: #243b5a;
-  font-size: 13px;
+  color: var(--spat-bleu-fonce);
+  font-size: 11.5px;
   font-weight: 700;
+  letter-spacing: 0.01em;
+  background: var(--spat-blanc);
 }
+
+/* ==========================================================
+   CHAMPS INPUT BLANCS
+   ========================================================== */
 
 .mdp-input-wrapper {
   width: 100%;
-  height: 53px;
+  height: 39px;
+
   display: flex;
   align-items: center;
   position: relative;
-  border: 1px solid #dce4ef;
-  border-radius: 11px;
-  background: #f9fbfe;
-  transition: 0.2s ease;
+
+  border: 1.5px solid var(--spat-bordure-champ);
+  border-radius: 9px;
+  background: var(--spat-fond-champ);
+
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mdp-input-wrapper:hover {
+  border-color: var(--spat-bleu-clair);
 }
 
 .mdp-input-wrapper:focus-within {
-  border-color: #1e73c8;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(30, 115, 200, 0.10);
+  border-color: var(--spat-bleu-principal);
+  background: var(--spat-blanc);
+  box-shadow: 0 0 0 3px rgba(14, 107, 168, 0.14);
 }
 
 .mdp-input-icon {
   position: absolute;
-  left: 15px;
-  color: #7790ad;
+  left: 11px;
+  color: var(--spat-bleu-principal);
+  background: var(--spat-blanc);
   pointer-events: none;
+  display: flex;
+  align-items: center;
+}
+
+.mdp-input-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
 .mdp-input-wrapper input {
   width: 100%;
   height: 100%;
+
   border: none;
   outline: none;
-  background: transparent;
-  padding: 0 48px 0 45px;
-  color: #172b4d;
-  font-size: 13px;
+  background: var(--spat-blanc);
+
+  padding: 0 36px 0 34px;
+  color: var(--spat-bleu-fonce);
   font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .mdp-input-wrapper input::placeholder {
-  color: #a0aec0;
+  color: #748ca6;
+  font-size: 11.5px;
+  font-weight: 400;
 }
 
 .mdp-input-wrapper input:disabled {
@@ -168,158 +326,260 @@
   cursor: not-allowed;
 }
 
+/* ==========================================================
+   BOUTON OEIL
+   ========================================================== */
+
 .mdp-bouton-oeil {
   position: absolute;
-  right: 12px;
-  width: 34px;
-  height: 34px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+
   border: none;
-  background: transparent;
-  color: #7188a3;
+  background: var(--spat-blanc);
+  color: var(--spat-bleu-principal);
   cursor: pointer;
+
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 6px;
+
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.mdp-bouton-oeil:hover {
-  color: #0b4da2;
-  background: #eaf2fc;
+.mdp-bouton-oeil svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mdp-bouton-oeil:hover:not(:disabled) {
+  background: #edf5fc;
+  color: var(--spat-bleu-fonce);
+}
+
+.mdp-bouton-oeil:focus-visible {
+  outline: 2px solid var(--spat-bleu-principal);
+  outline-offset: 1px;
 }
 
 .mdp-bouton-oeil:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.45;
 }
+
+/* ==========================================================
+   INDICATIONS
+   ========================================================== */
 
 .mdp-indications {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  color: #42658d;
-  background: #eff6ff;
-  border: 1px solid #dcecff;
-  border-radius: 10px;
-  font-size: 12px;
-  line-height: 1.6;
+  align-items: center;
+  gap: 8px;
+
+  padding: 8px 11px;
+  margin-top: 1px;
+  color: var(--spat-bleu-fonce);
+  background: #f5f9fd;
+
+  border: 1px solid #d5e7f8;
+  border-radius: 8px;
+
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .mdp-indications svg {
   flex-shrink: 0;
-  color: #1e73c8;
-  margin-top: 1px;
+  width: 14px;
+  height: 14px;
+  color: var(--spat-bleu-principal);
 }
+
+/* ==========================================================
+   BOUTON PRINCIPAL
+   ========================================================== */
 
 .mdp-bouton-principal {
   width: 100%;
-  min-height: 53px;
+  min-height: 40px;
   margin-top: 5px;
+
   border: none;
-  border-radius: 11px;
+  border-radius: 999px;
+
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  color: #ffffff;
-  background: linear-gradient(110deg, #0b4da2, #1e73c8);
-  font-size: 13px;
+  gap: 8px;
+
+  color: var(--spat-blanc);
+  background: linear-gradient(135deg, var(--spat-bleu-clair) 0%, var(--spat-bleu-fonce) 100%);
+
+  font-family: inherit;
+  font-size: 12.5px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  transition: 0.2s ease;
-  box-shadow: 0 7px 17px rgba(11, 77, 162, 0.18);
+
+  transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+  box-shadow: 0 5px 14px rgba(6, 43, 92, 0.22);
+}
+
+.mdp-bouton-principal svg {
+  width: 16px;
+  height: 16px;
 }
 
 .mdp-bouton-principal:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 23px rgba(11, 77, 162, 0.26);
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+  box-shadow: 0 8px 18px rgba(6, 43, 92, 0.28);
+}
+
+.mdp-bouton-principal:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.mdp-bouton-principal:focus-visible {
+  outline: 3px solid var(--spat-bleu-clair);
+  outline-offset: 2px;
 }
 
 .mdp-bouton-principal:disabled {
-  opacity: 0.65;
+  opacity: 0.55;
   cursor: not-allowed;
+  box-shadow: none;
 }
+
+/* ==========================================================
+   MESSAGE ERREUR
+   ========================================================== */
 
 .mdp-message {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 13px 14px;
-  margin-bottom: 18px;
-  border-radius: 10px;
-  font-size: 12px;
-  line-height: 1.6;
+  align-items: center;
+  gap: 8px;
+
+  padding: 9px 11px;
+  margin-bottom: 2px;
+  border-radius: 8px;
+
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .mdp-message svg {
   flex-shrink: 0;
+  width: 15px;
+  height: 15px;
 }
 
 .mdp-message-erreur {
-  color: #a52b35;
-  background: #fff1f1;
-  border: 1px solid #ffd5d5;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
 }
+
+/* ==========================================================
+   CONFIRMATION BLANCHE
+   ========================================================== */
 
 .mdp-confirmation {
   text-align: center;
-  padding: 15px 0 10px;
+  padding: 16px 14px 12px;
+  border-radius: 14px;
+  background: var(--spat-blanc);
+  color: var(--spat-bleu-fonce);
+  border: 1px solid #e1eef9;
 }
 
 .mdp-icone-succes {
-  width: 82px;
-  height: 82px;
-  margin: 0 auto 20px;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 10px;
+
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #15945a;
-  background: #e9f9f0;
+
+  color: #047857;
+  background: #ecfdf5;
+  border: 1.5px solid #a7f3d0;
   border-radius: 50%;
 }
 
 .mdp-confirmation h2 {
-  color: #15365d;
-  font-size: 21px;
-  margin: 0 0 12px;
+  color: var(--spat-bleu-fonce);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 0 0 6px;
 }
 
 .mdp-confirmation p {
-  color: #718096;
-  font-size: 13px;
-  line-height: 1.7;
-  margin: 0 0 22px;
+  color: var(--spat-texte-secondaire);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0 0 14px;
 }
+
+/* ==========================================================
+   PIED DE PAGE
+   ========================================================== */
 
 .mdp-pied {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border-top: 1px solid #edf1f6;
-  margin-top: 27px;
-  padding-top: 19px;
-  color: #8494a9;
-  font-size: 11px;
+  gap: 6px;
+
+  border-top: 1px solid #e4eff9;
+  margin-top: 12px;
+  padding-top: 10px;
+
+  color: var(--spat-texte-secondaire);
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.mdp-pied-logo {
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+  background: var(--spat-blanc);
+  border: 1px solid #d5e7f8;
+  border-radius: 50%;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .mdp-pied svg {
-  color: #1e73c8;
+  color: var(--spat-bleu-principal);
+  flex-shrink: 0;
 }
 
+/* ==========================================================
+   CHARGEMENT
+   ========================================================== */
+
 .mdp-chargement-page {
+  min-height: 140px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 15px;
-  color: #0b4da2;
-  font-size: 14px;
+  gap: 10px;
+
+  color: var(--spat-blanc);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .mdp-animation-rotation {
-  animation: mdp-rotation 1s linear infinite;
+  animation: mdp-rotation 0.9s linear infinite;
 }
 
 @keyframes mdp-rotation {
@@ -328,110 +588,51 @@
   }
 }
 
-/* MODE SOMBRE */
+/* ==========================================================
+   PETITS ECRANS (AUTORISE LE SCROLL SI ECRAN TROP COURT)
+   ========================================================== */
 
-.dark .mdp-page,
-html.dark .mdp-page,
-[data-theme="dark"] .mdp-page {
-  background:
-    radial-gradient(circle at 10% 10%, rgba(30, 115, 200, 0.13), transparent 32%),
-    #101827;
-  color: #e5edf8;
-}
+@media (max-height: 660px), (max-width: 480px) {
+  html,
+  body {
+    height: auto;
+    overflow-y: auto;
+  }
 
-.dark .mdp-carte,
-html.dark .mdp-carte,
-[data-theme="dark"] .mdp-carte {
-  background: #182437;
-  border-color: #293a52;
-  box-shadow: 0 20px 65px rgba(0, 0, 0, 0.3);
-}
-
-.dark .mdp-entete h1,
-html.dark .mdp-entete h1,
-[data-theme="dark"] .mdp-entete h1 {
-  color: #f0f5fc;
-}
-
-.dark .mdp-entete p,
-html.dark .mdp-entete p,
-[data-theme="dark"] .mdp-entete p {
-  color: #a9b8cb;
-}
-
-.dark .mdp-champ-groupe label,
-html.dark .mdp-champ-groupe label,
-[data-theme="dark"] .mdp-champ-groupe label {
-  color: #d8e3f2;
-}
-
-.dark .mdp-input-wrapper,
-html.dark .mdp-input-wrapper,
-[data-theme="dark"] .mdp-input-wrapper {
-  background: #111d2e;
-  border-color: #354760;
-}
-
-.dark .mdp-input-wrapper input,
-html.dark .mdp-input-wrapper input,
-[data-theme="dark"] .mdp-input-wrapper input {
-  color: #f0f5fc;
-}
-
-.dark .mdp-input-wrapper:focus-within,
-html.dark .mdp-input-wrapper:focus-within,
-[data-theme="dark"] .mdp-input-wrapper:focus-within {
-  background: #15243a;
-  border-color: #398ce0;
-}
-
-.dark .mdp-indications,
-html.dark .mdp-indications,
-[data-theme="dark"] .mdp-indications {
-  color: #b7d6fa;
-  background: #172d49;
-  border-color: #294a70;
-}
-
-.dark .mdp-pied,
-html.dark .mdp-pied,
-[data-theme="dark"] .mdp-pied {
-  border-color: #304158;
-  color: #9aabc0;
-}
-
-.dark .mdp-confirmation h2,
-html.dark .mdp-confirmation h2,
-[data-theme="dark"] .mdp-confirmation h2 {
-  color: #edf5ff;
-}
-
-.dark .mdp-confirmation p,
-html.dark .mdp-confirmation p,
-[data-theme="dark"] .mdp-confirmation p {
-  color: #a9b8cb;
-}
-
-@media (max-width: 520px) {
   .mdp-page {
-    padding: 20px 13px;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+    padding: 16px 12px;
+    background-attachment: scroll;
   }
 
   .mdp-carte {
-    padding: 30px 22px 22px;
-    border-radius: 17px;
-  }
-
-  .mdp-entete h1 {
-    font-size: 22px;
-  }
-
-  .mdp-logo {
-    width: 65px;
-    height: 65px;
+    max-height: none;
+    max-width: 390px;
+    padding: 18px 16px 14px;
+    border-radius: 16px;
   }
 
   .mdp-decoration-trois {
     display: none;
+  }
+}
+
+/* ==========================================================
+   ACCESSIBILITE
+   ========================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .mdp-carte,
+  .mdp-animation-rotation,
+  .mdp-bouton-principal {
+    animation: none;
+    transition: none;
+  }
+
+  html {
+    scroll-behavior: auto;
   }
 }
